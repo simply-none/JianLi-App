@@ -1,8 +1,9 @@
 /**
  * 排版引擎 - 技能特长模块
  * ------------------------------------------------------------------
- * 标题 + 技能标签流式排布：技能名 + 熟练度圆点（1-5），
- * 圆点尺寸/间距/实心空心灰阶均可配置。
+ * 标题 + 技能排布：技能名 + 熟练度圆点（1-5）。
+ * 排布方式：flow 流式换行（默认）/ rows 每行一条；
+ * 圆点尺寸/间距/实心空心灰阶/名称-圆点间距/标题文案均可配置。
  */
 
 import type { ModuleStyle, PageStyle, TextStyle } from '../types'
@@ -18,7 +19,6 @@ const BASE_TEXT: TextStyle = {
   size: 'base',
   weight: 400,
   ink: 900,
-  letterSpacing: 0,
   italic: false,
 }
 
@@ -37,27 +37,36 @@ export function renderSkills(data: ResumeData, ms: ModuleStyle, page: PageStyle)
   const skills = (data.skills || []).filter((s) => s && String(s.name || '').trim())
   if (skills.length === 0) return ''
 
-  const titleHtml = renderSectionTitle(ms.title!, '技能特长', page.fontSize)
+  // 标题文案：排版层覆盖优先，缺省用内置名
+  const titleHtml = renderSectionTitle(ms.title!, ms.titleText?.trim() || '技能特长', page.fontSize)
+  const nameGap = typeof dots.nameGap === 'number' ? dots.nameGap : 5
 
-  const itemsHtml = skills
-    .map((s) => {
-      const style = resolveFieldStyle(base, ms.fields?.skillName)
-      if (!style.visible) return ''
-      const lv = Math.max(1, Math.min(5, Number(s.level) || 3))
-      const dotSpans = [1, 2, 3, 4, 5]
-        .map(
-          (i) =>
-            `<i style="display:inline-block;width:${dots.size}px;height:${dots.size}px;border-radius:50%;background:${resolveInkColor(i <= lv ? dots.onInk : dots.offInk)};margin-right:${dots.gap}px"></i>`
-        )
-        .join('')
-      return `<span style="display:inline-flex;align-items:center;gap:5px">
-        <span style="${textStyleToCss(style, page.fontSize)}">${renderContent(s.name)}</span>
-        <span style="display:inline-flex;align-items:center">${dotSpans}</span>
-      </span>`
-    })
-    .filter(Boolean)
-    .join('')
+  const itemHtml = (s: (typeof skills)[number]) => {
+    const style = resolveFieldStyle(base, ms.fields?.skillName)
+    if (!style.visible) return ''
+    const lv = Math.max(1, Math.min(5, Number(s.level) || 3))
+    const dotSpans = [1, 2, 3, 4, 5]
+      .map(
+        (i) =>
+          `<i style="display:inline-block;width:${dots.size}px;height:${dots.size}px;border-radius:50%;background:${resolveInkColor(i <= lv ? dots.onInk : dots.offInk)};margin-right:${dots.gap}px"></i>`
+      )
+      .join('')
+    return `<span style="display:inline-flex;align-items:center;gap:${nameGap}px">
+      <span style="${textStyleToCss(style, page.fontSize)}">${renderContent(s.name)}</span>
+      <span style="display:inline-flex;align-items:center">${dotSpans}</span>
+    </span>`
+  }
 
-  if (!itemsHtml) return ''
-  return `<div>${titleHtml}<div style="display:flex;flex-wrap:wrap;gap:5px 14px;align-items:center">${itemsHtml}</div></div>`
+  // rows：每行一条，容器 flex column + gap 承载行距（整块原子，不做跨页切断，与 flow 行为一致）
+  let bodyHtml: string
+  if (dots.layout === 'rows') {
+    const rowsHtml = skills.map(itemHtml).filter(Boolean).join('')
+    bodyHtml = `<div style="display:flex;flex-direction:column;gap:2px;align-items:flex-start">${rowsHtml}</div>`
+  } else {
+    const itemsHtml = skills.map(itemHtml).filter(Boolean).join('')
+    bodyHtml = `<div style="display:flex;flex-wrap:wrap;gap:5px 14px;align-items:center">${itemsHtml}</div>`
+  }
+
+  if (!bodyHtml) return ''
+  return `<div>${titleHtml}${bodyHtml}</div>`
 }

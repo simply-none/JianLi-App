@@ -33,6 +33,17 @@
         <el-option value="至" label="至" />
         <el-option value=" " label="空格" />
       </el-select>
+      <span class="g-label">日期间距 {{ model.dateGap > 0 ? model.dateGap + 'px' : '默认' }}</span>
+      <el-slider
+        v-model="model.dateGap"
+        size="small"
+        :min="0"
+        :max="24"
+        :step="1"
+        class="gap-slider"
+        title="日期与条目头的间距（0 = 跟随默认：跟随 8px / 右端 12px）"
+        @input="notify"
+      />
     </div>
     <TextStyleRow label="日期" :model="model.dateStyle" @change="notify" />
   </div>
@@ -136,5 +147,9 @@ function moveField(idx: number, dir: -1 | 1) {
 }
 .conn-select {
   width: 96px;
+}
+.gap-slider {
+  flex: 1;
+  min-width: 80px;
 }
 </style>

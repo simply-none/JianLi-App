@@ -19,8 +19,8 @@
 /** px per mm（96dpi） */
 const PX_PER_MM = 96 / 25.4
 
-/** A4 纵向高度 mm */
-const A4_HEIGHT_MM = 297
+/** 默认纸张尺寸 mm（HTML 未携带 data-page-* 时兜底为 A4） */
+const FALLBACK_PAGE = { w: 210, h: 297 }
 
 /** 片段：一次放置的节点组（wrapTpl 非 null 表示需包进该容器克隆以保留样式） */
 type Piece = { nodes: HTMLElement[]; h: number; wrapTpl: HTMLElement | null }
@@ -42,8 +42,11 @@ export function paginateDocument(doc: Document, options: PaginateOptions = {}): 
   const flow = doc.querySelector('.rfs-flow')
   if (!flow) return 0
 
+  // 纸张尺寸与内边距均由渲染 HTML 的 body data-* 提供（引擎唯一来源），缺省回退 A4
+  const pageW = parseFloat(doc.body.dataset.pageW || '') || FALLBACK_PAGE.w
+  const pageH = parseFloat(doc.body.dataset.pageH || '') || FALLBACK_PAGE.h
   const padY = parseFloat(doc.body.dataset.padY || '13') * PX_PER_MM
-  const innerH = A4_HEIGHT_MM * PX_PER_MM - padY * 2
+  const innerH = pageH * PX_PER_MM - padY * 2
 
   /** 超页叶子文本块按行拆分时的隐藏测量容器 */
   const measure = doc.createElement('div')
@@ -112,7 +115,7 @@ export function paginateDocument(doc: Document, options: PaginateOptions = {}): 
     //   - 溢出页：尾部块自动后移（消除内容被 overflow:hidden 截断丢失）
     //   - 未满页：下一页头部块自动上吸（消除页尾大空白）
     const measureRoot = doc.createElement('div')
-    measureRoot.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;width:210mm'
+    measureRoot.style.cssText = `position:absolute;left:-99999px;top:0;visibility:hidden;width:${pageW}mm`
     flow.appendChild(measureRoot)
     for (const page of pages) measureRoot.appendChild(page)
 
@@ -142,7 +145,31 @@ export function paginateDocument(doc: Document, options: PaginateOptions = {}): 
         }
       }
     }
-    // 清理再平衡后可能出现的空页
+    // 每页丢弃行首的间距元素：跨页时 .rfs-gap 可能落到新页顶部（含被 .rfs-items 等包装克隆
+    // 包住的情况），造成页首多余空白；剥空后容器一并移除
+    const stripLeadingGaps = (parent: HTMLElement): void => {
+      for (;;) {
+        const first = parent.firstElementChild as HTMLElement | null
+        if (!first) return
+        if (first.classList.contains('rfs-gap')) {
+          first.remove()
+          continue
+        }
+        if (first.classList.contains('rfs-items')) {
+          stripLeadingGaps(first)
+          if (!first.firstElementChild) {
+            first.remove()
+            continue
+          }
+        }
+        return
+      }
+    }
+    for (const page of pages) {
+      const inner = page.firstElementChild as HTMLElement | null
+      if (inner) stripLeadingGaps(inner)
+    }
+    // 清理再平衡/间距清理后可能出现的空页
     const filled = pages.filter((p) => (p.firstElementChild as HTMLElement)?.children.length > 0)
     pages.length = 0
     pages.push(...filled)
@@ -283,9 +310,12 @@ function splitLeafText(
  */
 export function buildPaginatedHtml(html: string, options: PaginateOptions = {}): Promise<string> {
   return new Promise((resolve, reject) => {
+    // 离屏容器宽度须与纸张内容宽一致（letter 等尺寸从渲染 HTML 的 data-page-w 读取）
+    const wMatch = html.match(/data-page-w="([\d.]+)"/)
+    const pageW = wMatch ? parseFloat(wMatch[1]) || 210 : 210
     const frame = document.createElement('iframe')
     frame.setAttribute('sandbox', 'allow-same-origin')
-    frame.style.cssText = 'position:fixed;left:-99999px;top:0;width:210mm;height:297mm;border:0;visibility:hidden'
+    frame.style.cssText = `position:fixed;left:-99999px;top:0;width:${pageW}mm;height:297mm;border:0;visibility:hidden`
     frame.srcdoc = html
     frame.onload = () => {
       try {

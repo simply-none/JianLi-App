@@ -16,7 +16,6 @@ const BASE_TEXT: TextStyle = {
   size: 'base',
   weight: 400,
   ink: 900,
-  letterSpacing: 0,
   italic: false,
 }
 
@@ -48,5 +47,5 @@ export function renderTextSection(titleText: string, raw: string, ms: ModuleStyl
  * @returns HTML 片段（空内容返回空串）
  */
 export function renderEvaluation(data: ResumeData, ms: ModuleStyle, page: PageStyle): string {
-  return renderTextSection('自我评价', data.evaluation || '', ms, page)
+  return renderTextSection(ms.titleText?.trim() || '自我评价', data.evaluation || '', ms, page)
 }

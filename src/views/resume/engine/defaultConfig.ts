@@ -6,7 +6,8 @@
  * 深合并工具 mergeConfig 用于库中存量配置与默认值的补全合并。
  */
 
-import type { ModuleId, ModuleStyle, ResumeLayoutConfig, TextStyle, ListStyle } from './types'
+import type { CustomSectionData } from '../types'
+import type { ListStyle, ModuleId, ModuleStyle, ResumeLayoutConfig, TextStyle } from './types'
 
 /** 通用文本样式快捷构造 */
 function text(partial: Partial<TextStyle>): TextStyle {
@@ -15,7 +16,6 @@ function text(partial: Partial<TextStyle>): TextStyle {
     size: 'base',
     weight: 400,
     ink: 900,
-    letterSpacing: 0,
     italic: false,
     ...partial,
   }
@@ -35,6 +35,7 @@ function defaultTitle(): ModuleStyle['title'] {
       gap: 8,
       ink: 250,
     },
+    contentGap: 6,
   }
 }
 
@@ -46,17 +47,22 @@ function defaultEntryHeader(fieldOrder: string[]): ModuleStyle['entryHeader'] {
     separator: { type: 'space', gap: 4, ink: 750 },
     datePlacement: 'right',
     dateConnector: '–',
+    dateGap: 0,
     dateStyle: text({ size: 'sm', weight: 400, ink: 450 }),
   }
 }
 
-/** 列表默认（圆点 #888 + 缩进 11px + #444 文本） */
+/** 列表默认（圆点 #888 + 缩进 11px + #444 文本；与条目头间距 2px） */
 function defaultList(): ListStyle {
   return {
     marker: 'dot',
+    markerChar: '',
+    markerSize: 0,
     markerInk: 500,
     indent: 11,
     itemGap: 0,
+    align: 'left',
+    topGap: 2,
     text: text({ ink: 850 }),
   }
 }
@@ -80,6 +86,8 @@ function defaultModules(): ModuleStyle[] {
         },
         intentGap: 10,
         contactGap: 5,
+        contactPosition: 'below',
+        headerAlign: 'left',
         contactOrder: ['phone', 'email', 'gender', 'age', 'city'],
         contactSeparator: { type: 'dot', gap: 4, ink: 650 },
       },
@@ -121,7 +129,7 @@ function defaultModules(): ModuleStyle[] {
       visible: true,
       title: defaultTitle(),
       textStyle: text({ weight: 500, ink: 900 }),
-      dots: { size: 6, gap: 2.5, onInk: 750, offInk: 250 },
+      dots: { layout: 'flow', nameGap: 5, size: 6, gap: 2.5, onInk: 750, offInk: 250 },
     },
     {
       id: 'evaluation',
@@ -137,6 +145,7 @@ function defaultModules(): ModuleStyle[] {
 export const defaultLayoutConfig: ResumeLayoutConfig = {
   version: 1,
   page: {
+    pageSize: 'a4',
     fontSize: 9.5,
     lineHeight: 1.35,
     letterSpacing: 0,
@@ -160,17 +169,39 @@ export const defaultLayoutConfig: ResumeLayoutConfig = {
 export function createCustomModuleStyle(id: string, title: string): ModuleStyle {
   return {
     id: `custom:${id}`,
-    kind: 'custom',
     customTitle: title,
     visible: true,
     title: defaultTitle(),
     customRows: {
       rowGap: 6,
+      blockGap: 10,
       heading: text({ weight: 600, ink: 1000 }),
       text: text({ ink: 850 }),
       textbox: text({ ink: 750 }),
       list: defaultList(),
     },
+  }
+}
+
+/**
+ * 补齐排版配置中缺失的自定义模块排版项：
+ * 简历数据里存在 customSections、但配置 modules 缺少对应 `custom:<id>` 项时
+ * （应用不含该模块的预设等场景），按默认样式补齐并追加到末尾，保证内容可见可调。
+ * @param config 排版配置
+ * @param sections 简历数据的自定义模块列表
+ * @returns 补齐后的配置（无缺失时原样返回同一引用）
+ */
+export function ensureCustomModuleStyles(
+  config: ResumeLayoutConfig,
+  sections: CustomSectionData[] | undefined
+): ResumeLayoutConfig {
+  const missing = (sections || []).filter(
+    (s) => s && s.id && !config.modules.some((m) => m.id === `custom:${s.id}`)
+  )
+  if (missing.length === 0) return config
+  return {
+    ...config,
+    modules: [...config.modules, ...missing.map((s) => createCustomModuleStyle(s.id, s.title || ''))],
   }
 }
 
@@ -239,13 +270,10 @@ export function mergeConfig(saved: Partial<ResumeLayoutConfig> | null | undefine
           }
         : base.entryHeader,
       list: sm.list ? { ...base.list, ...sm.list, text: { ...base.list?.text, ...sm.list?.text } } : base.list,
-      textStyle: sm.textStyle ? { ...(base.textStyle || merged.modules[0] && undefined), ...sm.textStyle } as TextStyle : base.textStyle,
+      // 纯文本模块（skills/evaluation）：模块级 textStyle 以默认为底、库中覆盖
+      textStyle: sm.textStyle ? (base.textStyle ? { ...base.textStyle, ...sm.textStyle } : { ...sm.textStyle }) : base.textStyle,
       dots: sm.dots ? { ...base.dots, ...sm.dots } : base.dots,
       fields: { ...base.fields, ...sm.fields },
-    }
-    // textStyle 兜底：base.textStyle 存在时以其为底
-    if (sm.textStyle && base.textStyle) {
-      combined.textStyle = { ...base.textStyle, ...sm.textStyle }
     }
     result.push(combined)
   }

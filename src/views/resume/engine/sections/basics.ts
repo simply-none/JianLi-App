@@ -1,15 +1,15 @@
 /**
  * 排版引擎 - 基本信息模块
  * ------------------------------------------------------------------
- * 结构（保持既有 compact 版式，仅样式可调）：
- *   第一行：姓名 + 求职意向（同行，间距可调）
+ * 结构（可调）：
+ *   第一行：姓名 + 求职意向（同行，间距可调，可整体居中）
  *   头部装饰线（可配）
- *   第二行：联系方式字段组（顺序/分隔符可调）
+ *   联系方式行：位置可调（线下方默认 / 线上方），字段顺序/分隔符可调
  */
 
 import type { ModuleStyle, PageStyle, TextStyle } from '../types'
 import type { ResumeData } from '../../types'
-import { renderField, renderFieldGroup, textStyleToCss } from '../components/text'
+import { renderField, renderFieldGroup } from '../components/text'
 import { renderLineBelow } from '../components/line'
 import { resolveFieldStyle } from '../components/entryHeader'
 
@@ -19,7 +19,6 @@ const BASE_TEXT: TextStyle = {
   size: 'base',
   weight: 400,
   ink: 900,
-  letterSpacing: 0,
   italic: false,
 }
 
@@ -35,6 +34,7 @@ export function renderBasics(data: ResumeData, ms: ModuleStyle, page: PageStyle)
   if (!header) return ''
   const b = data.basics || ({} as ResumeData['basics'])
   const f = ms.fields || {}
+  const centered = header.headerAlign === 'center'
 
   // 第一行：姓名 + 求职意向
   const nameHtml = renderField(b.name, resolveFieldStyle(BASE_TEXT, f.name), page.fontSize)
@@ -43,12 +43,12 @@ export function renderBasics(data: ResumeData, ms: ModuleStyle, page: PageStyle)
     // 头部仅有联系方式的场景极少，保持与现状一致：无姓名则整模块隐藏
     return ''
   }
-  const headLine = `<div style="display:flex;align-items:baseline;gap:${header.intentGap}px">${nameHtml}${intentHtml}</div>`
+  const headLine = `<div style="display:flex;align-items:baseline;gap:${header.intentGap}px${centered ? ';justify-content:center' : ''}">${nameHtml}${intentHtml}</div>`
 
-  // 头部装饰线（下方）
-  const lineHtml = renderLineBelow(header.line)
+  // 头部装饰线（下方；居中模式短线随之居中）
+  const lineHtml = renderLineBelow(header.line, { center: centered })
 
-  // 第二行：联系方式字段组
+  // 联系方式行
   const contactBase = BASE_TEXT
   const contactSpans = header.contactOrder.map((fid) => {
     const content = (b as any)[fid] as string
@@ -56,9 +56,10 @@ export function renderBasics(data: ResumeData, ms: ModuleStyle, page: PageStyle)
   })
   const contactHtml = renderFieldGroup(contactSpans, header.contactSeparator, page.fontSize)
   const contactLine = contactHtml
-    ? `<div style="margin-top:${header.contactGap}px">${contactHtml}</div>`
+    ? `<div style="margin-top:${header.contactGap}px${centered ? ';text-align:center' : ''}">${contactHtml}</div>`
     : ''
-  void textStyleToCss // 保留导入以便后续扩展（避免 tree-shaking 移除语义）
 
-  return `<div>${headLine}${lineHtml}${contactLine}</div>`
+  // 联系行位置：below 装饰线下方（默认）/ above 装饰线上方
+  const parts = header.contactPosition === 'above' ? [headLine, contactLine, lineHtml] : [headLine, lineHtml, contactLine]
+  return `<div>${parts.join('')}</div>`
 }

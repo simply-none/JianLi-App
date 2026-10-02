@@ -4,6 +4,10 @@
     <TextStyleRow label="标题" :model="model.text" @change="notify" />
     <div class="group-caption">装饰线</div>
     <LineDecorationGroup :model="model.line" @change="notify" />
+    <div class="g-row">
+      <span class="g-label">与正文间距 {{ model.contentGap }}px</span>
+      <el-slider v-model="model.contentGap" size="small" :min="0" :max="20" :step="1" class="slider" @input="notify" />
+    </div>
   </div>
 </template>
 
@@ -43,5 +47,18 @@ function notify() {
   font-size: 11px;
   color: var(--text-muted);
   margin-top: 4px;
+}
+.g-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.g-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+.slider {
+  flex: 1;
 }
 </style>

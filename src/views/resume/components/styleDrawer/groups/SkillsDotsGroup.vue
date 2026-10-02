@@ -1,6 +1,15 @@
 <template>
   <div class="skills-dots-group">
     <div class="g-row">
+      <span class="g-label">排布</span>
+      <el-radio-group v-model="model.layout" size="small" @change="notify">
+        <el-radio-button value="flow">流式换行</el-radio-button>
+        <el-radio-button value="rows">每行一条</el-radio-button>
+      </el-radio-group>
+      <span class="g-label">名称-圆点 {{ model.nameGap }}px</span>
+      <el-slider v-model="model.nameGap" size="small" :min="0" :max="12" :step="0.5" class="slider" @input="notify" />
+    </div>
+    <div class="g-row">
       <span class="g-label">圆点尺寸 {{ model.size }}px</span>
       <el-slider v-model="model.size" size="small" :min="3" :max="10" :step="0.5" class="slider" @input="notify" />
       <span class="g-label">间距 {{ model.gap }}px</span>

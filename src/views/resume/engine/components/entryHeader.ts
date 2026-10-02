@@ -61,13 +61,15 @@ export function renderEntryHeader(
   if (eh.datePlacement === 'hide' || !dateHtml) return `<div>${headerHtml}</div>`
 
   const dateCss = textStyleToCss(dateStyle, baseFontSize)
+  // 日期与条目头的间距：0（默认）时 inline=8px / 右端=12px，>0 时为指定值
+  const dateGap = eh.dateGap && eh.dateGap > 0 ? eh.dateGap : eh.datePlacement === 'inline' ? 8 : 12
 
   if (eh.datePlacement === 'inline') {
     // 日期跟随条目头之后
-    return `<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">${headerHtml}<span style="${dateCss}">${dateInner(dateHtml)}</span></div>`
+    return `<div style="display:flex;align-items:baseline;gap:${dateGap}px;flex-wrap:wrap">${headerHtml}<span style="${dateCss}">${dateInner(dateHtml)}</span></div>`
   }
   // 默认：两端对齐，日期右端
-  return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">
+  return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:${dateGap}px">
     <div style="min-width:0">${headerHtml}</div>
     <div style="white-space:nowrap;flex-shrink:0">${dateInner(dateHtml)}</div>
   </div>`

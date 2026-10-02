@@ -6,7 +6,7 @@
  *   空内容/隐藏模块自动跳过；输出内联样式，预览与 PDF 导出共用。
  */
 
-import type { ModuleId, ModuleStyle, PageStyle } from '../types'
+import type { ModuleId, ModuleStyle, PageStyle, PageSizeDims } from '../types'
 import type { ResumeData, ResumeEducationItem, ResumeWorkItem, ResumeProjectItem, ResumeLayoutConfig, CustomSectionData } from '../../types'
 import { createEntrySection } from './entrySection'
 import { renderCustomRowsSection, normalizeCustomSection } from './customRows'
@@ -14,6 +14,7 @@ import { renderBasics } from './basics'
 import { renderSkills } from './skills'
 import { renderEvaluation } from './evaluation'
 import { setCjkGap } from '../components/text'
+import { ensureCustomModuleStyles } from '../defaultConfig'
 
 /** 自定义模块排版 id 前缀（`custom:<数据 id>`） */
 const CUSTOM_PREFIX = 'custom:'
@@ -67,6 +68,12 @@ const FONT_STACKS: Record<PageStyle['fontFamily'], string> = {
   serif: 'Georgia, "Times New Roman", "STSong", "SimSun", serif',
 }
 
+/** 纸张尺寸表（mm）：切页脚本经 body data-page-w/h 读取，此处为唯一来源 */
+export const PAGE_SIZE_DIMS: Record<PageStyle['pageSize'], PageSizeDims> = {
+  a4: { w: 210, h: 297 },
+  letter: { w: 215.9, h: 279.4 },
+}
+
 /**
  * 解析页面字体栈：自定义字体名优先（含空格/中文自动加引号），回退到默认字体栈
  * @param page 页面全局配置
@@ -103,7 +110,10 @@ function renderCustomSection(sec: CustomSectionData, ms: ModuleStyle, page: Page
  * @returns 完整 HTML 文档字符串
  */
 export function renderResume(data: ResumeData, config: ResumeLayoutConfig): string {
-  const page = config.page
+  // 自定义模块排版项缺失时按默认样式补齐（应用不含该模块的预设后仍可见，数据不受影响）
+  const fullConfig = ensureCustomModuleStyles(config, data?.customSections)
+  const page = fullConfig.page
+  const dims = PAGE_SIZE_DIMS[page.pageSize] || PAGE_SIZE_DIMS.a4
   // 注入中西文间距（各模块内容文本统一经 renderContent 出口处理）
   setCjkGap(page.cjkGap)
   const bodyCss = [
@@ -117,14 +127,14 @@ export function renderResume(data: ResumeData, config: ResumeLayoutConfig): stri
     // 显式禁用浏览器自动中英文间距（text-autospace）：新版 Chromium 曾默认开启，
     // 会导致中英文/中文与数字之间出现不受控的额外间隔，破坏字间距为 0 的排版语义
     'text-autospace:no-autospace',
-    `width:210mm`,
+    `width:${dims.w}mm`,
     `-webkit-print-color-adjust:exact`,
     'print-color-adjust:exact',
   ].join(';')
 
   // 按配置顺序渲染模块（隐藏/空内容跳过）
   const rendered: string[] = []
-  config.modules.forEach((ms) => {
+  fullConfig.modules.forEach((ms) => {
     if (!ms.visible) return
     let html = ''
     // 自定义模块：按数据层 customSections 分发渲染
@@ -154,17 +164,17 @@ export function renderResume(data: ResumeData, config: ResumeLayoutConfig): stri
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="resume-page" data-pad-y="${page.paddingY}" data-pad-x="${page.paddingX}">
+<meta name="resume-page" data-pad-y="${page.paddingY}" data-pad-x="${page.paddingX}" data-page-w="${dims.w}" data-page-h="${dims.h}">
 <title>${escapeTitle(data?.basics?.name || '简历')}</title>
 <style>
   @page { size: A4; margin: 0; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { background: #ffffff; }
   body { ${bodyCss}; }
-  /* 预览分页纸张：每页固定 A4 尺寸与统一内边距 */
+  /* 预览分页纸张：每页固定纸张尺寸与统一内边距（尺寸随 page.pageSize 变化） */
   .rfs-page {
-    width: 210mm;
-    height: 297mm;
+    width: ${dims.w}mm;
+    height: ${dims.h}mm;
     padding: ${page.paddingY}mm ${page.paddingX}mm;
     box-sizing: border-box;
     background: #ffffff;
@@ -188,7 +198,7 @@ export function renderResume(data: ResumeData, config: ResumeLayoutConfig): stri
   .rfs-module, .rfs-items > div { break-inside: avoid; page-break-inside: avoid; }
 </style>
 </head>
-<body data-pad-y="${page.paddingY}" data-pad-x="${page.paddingX}">
+<body data-pad-y="${page.paddingY}" data-pad-x="${page.paddingX}" data-page-w="${dims.w}" data-page-h="${dims.h}">
   <!-- flow 预留与纸张一致的内边距：保证切页装箱时的高度测量与最终纸张内容宽度一致 -->
   <div class="rfs-flow" style="padding:${page.paddingY}mm ${page.paddingX}mm">${sectionsHtml}</div>
 </body>

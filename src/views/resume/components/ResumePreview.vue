@@ -5,7 +5,7 @@
       <el-button text size="small" :disabled="typeof zoom === 'number' && zoom <= MIN_SCALE" @click="zoomStep(-10)">
         <LucideIcon name="ZoomOut" :size="14" />
       </el-button>
-      <span class="scale-text">{{ Math.round(currentZoom * 100) }}%</span>
+      <span class="scale-text">{{ scaleLabel }}</span>
       <el-button text size="small" :disabled="typeof zoom === 'number' && zoom >= MAX_SCALE" @click="zoomStep(10)">
         <LucideIcon name="ZoomIn" :size="14" />
       </el-button>
@@ -29,7 +29,7 @@
     </div>
 
     <!-- A4 纸张：fit-width 自适应缩放 + 内容高度自适应 -->
-    <ResumePaper :html="html" :zoom="zoom" :inner-split="innerSplit !== false" />
+    <ResumePaper :html="html" :zoom="zoom" :inner-split="innerSplit !== false" :page-size="pageSize" />
   </div>
 </template>
 
@@ -48,6 +48,8 @@ const props = defineProps<{
   html: string
   /** 模块内切断开关（默认开启） */
   innerSplit?: boolean
+  /** 纸张尺寸（与排版配置 page.pageSize 一致，默认 a4） */
+  pageSize?: 'a4' | 'letter'
 }>()
 
 defineEmits<{
@@ -65,8 +67,10 @@ const MAX_SCALE = 1.5
 /** 当前缩放：'fit' 自适应 / 数字固定倍率 */
 const zoom = ref<'fit' | number>('fit')
 
-/** 工具条展示用的百分比（fit 模式按 100% 近似展示） */
-const currentZoom = computed(() => (typeof zoom.value === 'number' ? zoom.value : 1))
+/** 工具条展示：fit 模式显示「适应宽度」（实际比例随容器宽度变化，不显示失真百分比） */
+const scaleLabel = computed(() =>
+  typeof zoom.value === 'number' ? `${Math.round(zoom.value * 100)}%` : '适应宽度'
+)
 
 /** 模块内切断开关颜色：关闭=同色系淡紫（浅），开启=同色系浓紫（深），均跟随主题主色 */
 const splitBtnColor = computed(() =>
@@ -107,7 +111,7 @@ function zoomStep(delta: number) {
 .scale-text {
   font-size: 12px;
   color: var(--text-secondary);
-  min-width: 40px;
+  min-width: 56px;
   text-align: center;
 }
 .preview-toolbar :deep(.el-button) {

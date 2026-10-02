@@ -96,6 +96,7 @@
       </div>
       <ResumePreview
         :html="previewHtml"
+        :page-size="layoutConfig.page.pageSize"
         v-model:inner-split="innerSplit"
         @open-style="styleDialogVisible = true"
       />
@@ -123,7 +124,7 @@ import StyleDialog from './components/styleDrawer/StyleDialog.vue'
 import { listResumes, createResume, updateResume, deleteResume, getResumeById, getLayoutByResumeId, saveLayout, listLayoutPresets, deleteLayoutPreset, type LayoutPresetRecord } from './db'
 import { getTemplate, DEFAULT_TEMPLATE_ID } from './templates'
 import { createMockResumeData } from './mock'
-import { defaultLayoutConfig, createCustomModuleStyle } from './engine/defaultConfig'
+import { defaultLayoutConfig, createCustomModuleStyle, ensureCustomModuleStyles } from './engine/defaultConfig'
 import { buildPaginatedHtml } from './utils/paginate'
 import type { ResumeData, ResumeRecord, ResumeLayoutConfig, CustomSectionData } from './types'
 import { fileNotify } from '@/utils/fileNotify'
@@ -322,11 +323,12 @@ function handleFillMock() {
 }
 
 /**
- * 应用排版弹窗回传的配置（置为未保存，预览经 watch 自动重渲染）
+ * 应用排版弹窗回传的配置（置为未保存，预览经 watch 自动重渲染）。
+ * 补齐当前简历自定义模块缺失的排版项，保证弹窗中可继续调整、保存后不丢渲染。
  * @param value 弹窗 draft 配置
  */
 function applyLayout(value: ResumeLayoutConfig) {
-  layoutConfig.value = value
+  layoutConfig.value = ensureCustomModuleStyles(value, localData.value.customSections)
   // 手动改过排版，已不再等同于任何预设
   activePresetId.value = null
   activePresetName.value = ''
@@ -349,11 +351,16 @@ async function loadPresets() {
 }
 
 /**
- * 应用选中的排版预设到当前简历（预览即时变化，置未保存）
+ * 应用选中的排版预设到当前简历（预览即时变化，置未保存）。
+ * 预设可能不含当前简历自定义模块的排版项，应用前并集补齐，避免内容从预览中消失。
  * @param preset 选中的预设
  */
 function handleApplyPreset(preset: LayoutPresetRecord) {
-  layoutConfig.value = JSON.parse(JSON.stringify(preset.config))
+  const applied = ensureCustomModuleStyles(
+    JSON.parse(JSON.stringify(preset.config)),
+    localData.value.customSections
+  )
+  layoutConfig.value = applied
   // 记录当前预览所套用的预设，供删除时判断；按钮文字改用预设名
   activePresetId.value = preset.id
   activePresetName.value = preset.name
@@ -557,6 +564,7 @@ async function handleExport() {
       html,
       fileName: buildExportFileName(),
       dir: fileCachePathC.value,
+      pageSize: layoutConfig.value.page.pageSize,
     })
     if (res && res.ok) {
       fileNotify({ title: '简历 PDF 已导出', filePath: res.path })

@@ -1,6 +1,13 @@
 <template>
   <div class="page-style-group">
     <div class="g-row">
+      <span class="g-label">纸张</span>
+      <el-radio-group v-model="model.pageSize" size="small" @change="notify">
+        <el-radio-button value="a4">A4</el-radio-button>
+        <el-radio-button value="letter">US Letter</el-radio-button>
+      </el-radio-group>
+    </div>
+    <div class="g-row">
       <span class="g-label">正文字号 {{ model.fontSize }}pt</span>
       <el-slider v-model="model.fontSize" size="small" :min="8" :max="12" :step="0.5" class="slider" @input="notify" />
     </div>

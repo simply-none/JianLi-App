@@ -39,9 +39,10 @@ export function renderEntrySection(
   if (!eh || !list) return ''
   if (entries.length === 0) return ''
 
-  const titleHtml = renderSectionTitle(ms.title!, titleText, page.fontSize)
+  // 标题文案：排版层覆盖优先，缺省用模块内置名
+  const titleHtml = renderSectionTitle(ms.title!, ms.titleText?.trim() || titleText, page.fontSize)
 
-  const itemsHtml = entries
+  const items = entries
     .map((entry) => {
       // 日期字段：按连接符拼接起止
       const raw = entry.fields.find((f) => f.id === 'date')
@@ -54,15 +55,17 @@ export function renderEntrySection(
       const headerHtml = renderEntryHeader(fields, eh, ms.fields, page.fontSize)
       const listHtml = renderBulletList(entry.description, list, ms.fields, page.fontSize)
       if (!headerHtml && !listHtml) return ''
-      // 条目间距用 padding-bottom 计量（进入高度测量，支持按条目切页）
-      return `<div style="padding-bottom:${page.entryGap}px">${headerHtml}${listHtml}</div>`
+      return `<div>${headerHtml}${listHtml}</div>`
     })
     .filter(Boolean)
-    .join('')
 
-  if (!itemsHtml) return ''
+  if (items.length === 0) return ''
+  // 条目间距用独立间隔元素（rfs-gap）实现：切页会把条目容器按「条目头 / 列表」拆成多个包装克隆，
+  // 容器自身的 padding-bottom 会错位到条目头之后（条目间距跑到条目头与自己的列表之间），
+  // 且条目无描述时间距整段丢失；独立间隔元素可被分页原样保留，间距稳定出现在上一条列表与下一条目头之间。
+  const gapHtml = page.entryGap > 0 ? `<div class="rfs-gap" style="height:${page.entryGap}px"></div>` : ''
   // .rfs-items 标记条目容器（切页脚本按条目粒度拆分）
-  return `<div>${titleHtml}<div class="rfs-items">${itemsHtml}</div></div>`
+  return `<div>${titleHtml}<div class="rfs-items">${items.join(gapHtml)}</div></div>`
 }
 
 /**

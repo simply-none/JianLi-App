@@ -22,8 +22,6 @@ export interface TextStyle {
   weight: 400 | 500 | 600 | 700
   /** 灰阶档位 */
   ink: InkLevel
-  /** 字距（px，可为负） */
-  letterSpacing: number
   /** 斜体 */
   italic: boolean
 }
@@ -44,14 +42,14 @@ export interface LineDecoration {
   enabled: boolean
   /** 位置：after 标题右侧延伸 / below 标题下方 */
   position: 'after' | 'below'
-  /** 类型：solid 直线 / segment 线段 / dashed 虚线 / dotted 虚点 */
-  kind: 'solid' | 'segment' | 'dashed' | 'dotted'
-  /** 渐细（左粗右细线性渐变，仅 solid/segment 有效） */
+  /** 类型：solid 直线 / dashed 虚线 / dotted 虚点 */
+  kind: 'solid' | 'dashed' | 'dotted'
+  /** 渐细（左粗右细线性渐变，仅 solid 有效） */
   taper: boolean
   /** 粗细 px */
   thickness: number
-  /** 长度：full 通栏 / short 短线段(72px) / text 与标题文字同宽 */
-  lengthMode: 'full' | 'short' | 'text'
+  /** 长度：full 通栏 / short 短线段(72px) */
+  lengthMode: 'full' | 'short'
   /** 与文字的间距 px */
   gap: number
   /** 线条灰阶 */
@@ -64,6 +62,8 @@ export interface SectionTitleStyle {
   text: TextStyle
   /** 标题装饰线 */
   line: LineDecoration
+  /** 标题与正文内容的间距 px（默认 6） */
+  contentGap: number
 }
 
 /** 条目头组件配置（如「浙江大学 · 软件工程 · 硕士 + 右侧日期」） */
@@ -78,26 +78,40 @@ export interface EntryHeaderStyle {
   datePlacement: 'right' | 'inline' | 'hide'
   /** 日期起止连接符（– / ~ / 至 / 空格） */
   dateConnector: string
+  /** 日期与条目头的间距 px（0 = 跟随默认：inline 8 / right 12） */
+  dateGap: number
   /** 日期原子样式 */
   dateStyle: TextStyle
 }
 
 /** 列表组件配置（描述内容） */
 export interface ListStyle {
-  /** 符号：dot 圆点 / dash 短横 / number 数字 / none 纯段落 */
-  marker: 'dot' | 'dash' | 'number' | 'none'
+  /** 符号：dot 圆点 / dash 短横 / number 数字 / custom 自定义字符 / none 纯段落 */
+  marker: 'dot' | 'dash' | 'number' | 'custom' | 'none'
+  /** 自定义符号字符（marker=custom 时使用） */
+  markerChar: string
+  /** 符号尺寸 px（0 = 跟随默认：圆点 4 / 短横 8 / 其余正文字号） */
+  markerSize: number
   /** 符号灰阶 */
   markerInk: InkLevel
   /** 缩进 px */
   indent: number
   /** 条目间距 px */
   itemGap: number
+  /** 文本对齐：left 左对齐 / justify 两端对齐 */
+  align: 'left' | 'justify'
+  /** 列表与上方内容（条目头/行内块）的间距 px（默认 2） */
+  topGap: number
   /** 文本样式 */
   text: TextStyle
 }
 
 /** 技能熟练度圆点配置 */
 export interface SkillsDotStyle {
+  /** 排布方式：flow 流式换行 / rows 每行一条 */
+  layout: 'flow' | 'rows'
+  /** 技能名与圆点的间距 px */
+  nameGap: number
   /** 圆点尺寸 px */
   size: number
   /** 圆点间距 px */
@@ -116,6 +130,10 @@ export interface BasicsHeaderStyle {
   intentGap: number
   /** 联系方式行与姓名行的间距 px */
   contactGap: number
+  /** 联系方式行位置：below 装饰线下方（默认）/ above 装饰线上方 */
+  contactPosition: 'below' | 'above'
+  /** 头部整体对齐：left 左对齐（默认）/ center 居中 */
+  headerAlign: 'left' | 'center'
   /** 联系方式行字段顺序（phone/email/gender/age/city） */
   contactOrder: string[]
   /** 联系方式行字段间分隔符 */
@@ -125,13 +143,12 @@ export interface BasicsHeaderStyle {
 /** 固定模块 id（内置 6 模块） */
 export type ModuleId = 'basics' | 'education' | 'work' | 'project' | 'skills' | 'evaluation'
 
-/** 模块类别：fixed 内置 / custom 自定义（行结构，见 customRows） */
-export type ModuleKind = 'fixed' | 'custom'
-
 /** 自定义模块行结构排版样式 */
 export interface CustomRowsStyle {
   /** 行间距 px */
   rowGap: number
+  /** 同组行内块的间距 px（heading/text 并排时） */
+  blockGap: number
   /** 标题块样式（heading） */
   heading: TextStyle
   /** 单行文本块样式（text） */
@@ -142,14 +159,15 @@ export interface CustomRowsStyle {
   list: ListStyle
 }
 
-/** 模块排版配置（各组件按模块内容可选；字段级覆盖放 fields） */
+/** 模块排版配置（各组件按模块内容可选；字段级覆盖放 fields）。
+ *  自定义模块以 id 前缀 `custom:<数据 id>` 标识（判断自定义统一走前缀，无独立类别字段）。 */
 export interface ModuleStyle {
   /** 模块 id：固定模块为 ModuleId；自定义模块为 `custom:<数据 id>` */
   id: string
-  /** 模块类别（缺省视为 fixed，兼容旧数据） */
-  kind?: ModuleKind
   /** 自定义模块显示标题（冗余自数据层 title，编辑器改名时同步，仅排版层显示用） */
   customTitle?: string
+  /** 模块标题文案覆盖（固定模块默认用内置名，如「工作经历」→「实习经历」；空/缺省 = 内置名） */
+  titleText?: string
   /** 是否显示 */
   visible: boolean
   /** 章节标题（basics 无标题，为空） */
@@ -164,21 +182,31 @@ export interface ModuleStyle {
   textStyle?: TextStyle
   /** 技能圆点（skills） */
   dots?: SkillsDotStyle
-  /** 自定义模块行结构样式（kind=custom） */
+  /** 自定义模块行结构样式（自定义模块） */
   customRows?: CustomRowsStyle
   /** 原子字段样式覆盖表：字段 id → 样式（未配置继承组件默认） */
   fields?: Record<string, Partial<TextStyle> & { visible?: boolean }>
 }
 
+/** 纸张尺寸（mm） */
+export interface PageSizeDims {
+  /** 页宽 mm */
+  w: number
+  /** 页高 mm */
+  h: number
+}
+
 /** 页面全局样式 */
 export interface PageStyle {
+  /** 纸张尺寸：a4（210×297mm，默认）/ letter（US Letter 215.9×279.4mm） */
+  pageSize: 'a4' | 'letter'
   /** 正文字号 pt（8-12） */
   fontSize: number
   /** 全局行高（1.2-1.8） */
   lineHeight: number
   /** 全局字间距 px（0-5，应用到整张简历所有元素） */
   letterSpacing: number
-  /** 中西文间距 px（-1~3；在中文与英文/数字边界插入间隔节点，0=关闭；用于补偿不同字体的中西文字宽差异） */
+  /** 中西文间距 px（-10~10；在中文与英文/数字边界插入间隔节点，0=关闭；用于补偿不同字体的中西文字宽差异） */
   cjkGap: number
   /** 字体族：sans 无衬线 / serif 衬线 */
   fontFamily: 'sans' | 'serif'

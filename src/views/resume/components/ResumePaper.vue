@@ -1,11 +1,12 @@
 <template>
   <div class="resume-paper-root">
     <div ref="containerRef" class="resume-paper" @scroll="onScroll">
-      <div ref="wrapperRef" class="paper-wrapper" :style="{ zoom: effectiveZoom }">
+      <div ref="wrapperRef" class="paper-wrapper" :style="{ zoom: effectiveZoom, width: PAGE_MM.w + 'mm' }">
         <iframe
           :key="iframeKey"
           ref="iframeRef"
           class="paper"
+          :style="{ minHeight: PAGE_MM.h + 'mm' }"
           :srcdoc="html"
           sandbox="allow-same-origin"
           title="简历预览"
@@ -46,13 +47,18 @@ const props = defineProps<{
   zoom?: 'fit' | number
   /** 是否允许模块内切断（切页粒度开关，默认开启） */
   innerSplit?: boolean
+  /** 纸张尺寸（与排版配置 page.pageSize 一致，默认 a4） */
+  pageSize?: 'a4' | 'letter'
 }>()
+
+/** 纸张尺寸 mm（引擎 PAGE_SIZE_DIMS 的镜像：预览包装层与 fit 缩放基准） */
+const PAGE_MM = computed(() => (props.pageSize === 'letter' ? { w: 215.9, h: 279.4 } : { w: 210, h: 297 }))
+
+/** 纸张宽度像素（96dpi，fit 缩放的基准） */
+const PAGE_WIDTH_PX = computed(() => Math.round((PAGE_MM.value.w * 96) / 25.4))
 
 /** iframe 重建 key：模块内切断开关变化时递增，强制 iframe 重载后按新设置重新切页 */
 const iframeKey = ref(0)
-
-/** A4 宽度像素（210mm @96dpi ≈ 794） */
-const A4_WIDTH_PX = 794
 
 /** 容器引用（测量可用宽度 + 滚动容器） */
 const containerRef = ref<HTMLDivElement>()
@@ -69,11 +75,11 @@ const curPage = ref(1)
 /** ResizeObserver 句柄 */
 let ro: ResizeObserver | null = null
 
-/** 生效缩放：fit 模式 = 容器可用宽度 / A4 宽度，并限制上限 1 */
+/** 生效缩放：fit 模式 = 容器可用宽度 / 纸张宽度，并限制上限 1 */
 const effectiveZoom = computed<'fit' | string>(() => {
   if (props.zoom !== 'fit' && typeof props.zoom === 'number') return String(props.zoom)
   if (containerWidth.value <= 0) return '1'
-  const scale = Math.min(1, (containerWidth.value - 24) / A4_WIDTH_PX)
+  const scale = Math.min(1, (containerWidth.value - 24) / PAGE_WIDTH_PX.value)
   return String(+scale.toFixed(3))
 })
 
@@ -207,13 +213,11 @@ defineExpose({ syncHeight })
   box-sizing: border-box;
 }
 .paper-wrapper {
-  width: 210mm;
   flex-shrink: 0;
 }
 .paper {
   display: block;
   width: 100%;
-  min-height: 297mm;
   border: 0;
   background: transparent;
 }

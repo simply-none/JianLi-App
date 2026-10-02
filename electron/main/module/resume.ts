@@ -6,7 +6,7 @@
  * webContents.printToPDF 生成 PDF Buffer，再经保存对话框写入磁盘。
  *
  * IPC 通道：
- *   - resume:export-pdf  渲染→主  { html, fileName } → { ok, path?, canceled?, error? }
+ *   - resume:export-pdf  渲染→主  { html, fileName, dir?, pageSize? } → { ok, path?, canceled?, error? }
  *
  * 注意：预览与导出共用同一份 HTML，保证所见即所得。
  */
@@ -24,6 +24,8 @@ interface ExportPdfParams {
   fileName: string
   /** 直写目录（如缓存目录）；传入则不弹保存对话框，直接写入该目录 */
   dir?: string
+  /** 纸张尺寸：a4（默认）/ letter（US Letter），与渲染端 page.pageSize 一致 */
+  pageSize?: "a4" | "letter"
 }
 
 /**
@@ -42,13 +44,14 @@ interface ExportPdfResult {
 
 /**
  * 用隐藏窗口将 HTML 渲染为 PDF Buffer
- * HTML 已在渲染端离屏切页（每张 .rfs-page 固定 297mm 高、自带页面内边距、
+ * HTML 已在渲染端离屏切页（每张 .rfs-page 固定纸张高度、自带页面内边距、
  * break-after: page），printToPDF margins 恒为 0 即可逐页精确打印。
  * @param html 切页后的完整 HTML 文档字符串
+ * @param pageSize 纸张尺寸（a4 / letter，须与切页时 .rfs-page 尺寸一致）
  * @returns PDF 二进制 Buffer
  * @throws {Error} 窗口加载或打印失败时抛出
  */
-async function renderHtmlToPdfBuffer(html: string): Promise<Buffer> {
+async function renderHtmlToPdfBuffer(html: string, pageSize: "a4" | "letter"): Promise<Buffer> {
   // 隐藏离屏窗口：禁用 node 集成，仅渲染静态 HTML
   const win = new BrowserWindow({
     show: false,
@@ -65,7 +68,7 @@ async function renderHtmlToPdfBuffer(html: string): Promise<Buffer> {
     await win.loadURL(dataUrl);
 
     const buffer = await win.webContents.printToPDF({
-      pageSize: "A4",
+      pageSize: pageSize === "letter" ? "Letter" : "A4",
       printBackground: true,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
     });
@@ -91,8 +94,8 @@ async function handleExportPdf(_event: unknown, params: ExportPdfParams): Promis
       return { ok: false, error: "导出内容为空" };
     }
 
-    // 1. 生成 PDF Buffer（渲染端已切页，每页自带边距）
-    const buffer = await renderHtmlToPdfBuffer(html);
+    // 1. 生成 PDF Buffer（渲染端已切页，每页自带边距；纸张尺寸与渲染端 page.pageSize 一致）
+    const buffer = await renderHtmlToPdfBuffer(html, params?.pageSize === "letter" ? "letter" : "a4");
 
     // 2. 写入磁盘：传入 dir 时直写该目录（不弹保存对话框，统一导出规范）；
     //    未传入时回退到保存对话框（向后兼容）。

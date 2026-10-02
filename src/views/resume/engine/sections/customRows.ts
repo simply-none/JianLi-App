@@ -17,10 +17,11 @@ import { renderBulletList } from '../components/bulletList'
 /** 行结构样式兜底（存量排版项缺 customRows 时使用，与 createCustomModuleStyle 默认一致） */
 const FALLBACK_CUSTOM_ROWS: CustomRowsStyle = {
   rowGap: 6,
-  heading: { visible: true, size: 'base', weight: 600, ink: 1000, letterSpacing: 0, italic: false },
-  text: { visible: true, size: 'base', weight: 400, ink: 850, letterSpacing: 0, italic: false },
-  textbox: { visible: true, size: 'base', weight: 400, ink: 750, letterSpacing: 0, italic: false },
-  list: { marker: 'dot', markerInk: 500, indent: 11, itemGap: 0, text: { visible: true, size: 'base', weight: 400, ink: 850, letterSpacing: 0, italic: false } },
+  blockGap: 10,
+  heading: { visible: true, size: 'base', weight: 600, ink: 1000, italic: false },
+  text: { visible: true, size: 'base', weight: 400, ink: 850, italic: false },
+  textbox: { visible: true, size: 'base', weight: 400, ink: 750, italic: false },
+  list: { marker: 'dot', markerChar: '', markerSize: 0, markerInk: 500, indent: 11, itemGap: 0, align: 'left', topGap: 2, text: { visible: true, size: 'base', weight: 400, ink: 850, italic: false } },
 }
 
 /**
@@ -113,6 +114,8 @@ function renderFullBlock(b: SectionRowBlock, st: CustomRowsStyle, page: PageStyl
  */
 function renderRow(row: SectionRow, st: CustomRowsStyle, page: PageStyle): string {
   const blocks = row.blocks || []
+  // 同组行内块间距（可配置，缺省 10px）
+  const blockGap = typeof st.blockGap === 'number' ? st.blockGap : 10
 
   // 分组：整行块 与 三区 inline 块
   const fullBlocks = blocks.filter(isFullBlock)
@@ -129,7 +132,7 @@ function renderRow(row: SectionRow, st: CustomRowsStyle, page: PageStyle): strin
   for (const key of filled) {
     // 组内块用间距连接，组作为整体参与外层布局
     parts.push(
-      `<span style="display:inline-flex;align-items:baseline;gap:10px;justify-content:${
+      `<span style="display:inline-flex;align-items:baseline;gap:${blockGap}px;justify-content:${
         key === 'center' ? 'center' : key === 'right' ? 'flex-end' : 'flex-start'
       }">${groups[key].join('')}</span>`
     )
@@ -140,7 +143,7 @@ function renderRow(row: SectionRow, st: CustomRowsStyle, page: PageStyle): strin
     // 多区并存时两端/三等分分布；单居中区居中；否则靠左
     const justify =
       filled.length > 1 ? 'space-between' : filled[0] === 'center' ? 'center' : 'flex-start'
-    html += `<div style="display:flex;align-items:baseline;justify-content:${justify};gap:10px">${parts.join('')}</div>`
+    html += `<div style="display:flex;align-items:baseline;justify-content:${justify};gap:${blockGap}px">${parts.join('')}</div>`
   }
   for (const b of fullBlocks) {
     const blockHtml = renderFullBlock(b, st, page)
@@ -165,15 +168,12 @@ export function renderCustomRowsSection(sec: { title: string; rows: SectionRow[]
   const titleHtml = ms.title ? `<div>${renderSectionTitle(ms.title, sec.title || '自定义模块', page.fontSize)}</div>` : ''
 
   const rowsHtml = rows
-    .map((row) => {
-      const html = renderRow(row, st, page)
-      // 行间距用 padding-bottom 计量（进入高度测量，支持按行切页）
-      return html ? `<div style="padding-bottom:${st.rowGap}px">${html}</div>` : ''
-    })
+    .map((row) => renderRow(row, st, page))
     .filter(Boolean)
-    .join('')
-
-  if (!rowsHtml) return ''
+  if (rowsHtml.length === 0) return ''
+  // 行间距用独立间隔元素（rfs-gap）实现：切页会把行容器按块拆成多个包装克隆，
+  // 行容器自身的 padding-bottom 会错位/丢失（与条目间距同理），间隔元素可被分页原样保留
+  const gapHtml = st.rowGap > 0 ? `<div class="rfs-gap" style="height:${st.rowGap}px"></div>` : ''
   // .rfs-items 标记行容器（切页脚本按行粒度拆分）
-  return `<div>${titleHtml}<div class="rfs-items">${rowsHtml}</div></div>`
+  return `<div>${titleHtml}<div class="rfs-items">${rowsHtml.join(gapHtml)}</div></div>`
 }

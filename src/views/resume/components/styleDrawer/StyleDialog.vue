@@ -10,7 +10,7 @@
     <template #header>
       <div class="dialog-head">
         <span class="head-title">排版设置</span>
-        <span class="head-sub">左侧调整即时生效于右侧示例简历，点击「完成」应用到当前简历</span>
+        <span class="head-sub">左侧调整即时生效于右侧预览，点击「完成」应用到当前简历</span>
       </div>
     </template>
 
@@ -47,9 +47,9 @@
       <div class="preview-panel">
         <div class="preview-tip">
           <LucideIcon name="Info" :size="13" />
-          <span>示例数据预览（不影响当前简历内容），宽度自适应</span>
+          <span>预览优先使用当前简历内容（无内容时显示示例数据），宽度自适应</span>
         </div>
-        <ResumePaper :key="renderTick" :html="previewHtml" :inner-split="innerSplit !== false" />
+        <ResumePaper :key="renderTick" :html="previewHtml" :inner-split="innerSplit !== false" :page-size="draft.page.pageSize" />
       </div>
     </div>
 
@@ -72,11 +72,11 @@ import LucideIcon from '@/components/LucideIcon.vue'
 import ResumePaper from '../ResumePaper.vue'
 import PageStyleGroup from './groups/PageStyleGroup.vue'
 import ModuleList from './groups/ModuleList.vue'
-import { mergeConfig, createCustomModuleStyle } from '../../engine/defaultConfig'
+import { mergeConfig } from '../../engine/defaultConfig'
 import { renderResume } from '../../engine/sections'
 import { createMockResumeData } from '../../mock'
 import { saveLayoutPreset } from '../../db'
-import type { ResumeData, ResumeLayoutConfig, CustomSectionData } from '../../types'
+import type { ResumeData, ResumeLayoutConfig } from '../../types'
 
 /**
  * 排版设置全屏弹窗
@@ -140,26 +140,13 @@ const previewData = computed<ResumeData>(() =>
   hasResumeContent(props.resumeData) ? (props.resumeData as ResumeData) : mockData
 )
 
-/**
- * 为预览配置补齐自定义模块缺失的默认排版项（仅作用于渲染副本，不写入 draft）
- * @param config 排版配置副本
- * @param sections 预览数据的自定义模块
- * @returns 补齐后的配置
- */
-function ensureCustomModules(config: ResumeLayoutConfig, sections: CustomSectionData[]): ResumeLayoutConfig {
-  const missing = sections.filter((s) => !config.modules.find((m) => m.id === `custom:${s.id}`))
-  if (missing.length === 0) return config
-  return {
-    ...config,
-    modules: [...config.modules, ...missing.map((s) => createCustomModuleStyle(s.id, s.title))],
-  }
-}
 /** 防抖定时器 */
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
 /**
  * 以 draft 渲染示例简历（120ms 防抖，避免拖动滑块时高频重渲染）。
  * 渲染输入做深拷贝脱离 reactive proxy，输出确定性 HTML；
+ * 自定义模块排版项缺失时由 renderResume 内部自动补齐（渲染层并集，不写回 draft）；
  * renderTick 递增驱动 ResumePaper 整体重建。
  */
 function scheduleRender() {
@@ -167,9 +154,7 @@ function scheduleRender() {
   debounceTimer = setTimeout(() => {
     if (draft.value) {
       const plain = JSON.parse(JSON.stringify(draft.value)) as ResumeLayoutConfig
-      // 补齐自定义模块排版项后再渲染，保证右侧预览包含自定义模块内容
-      const withCustom = ensureCustomModules(plain, previewData.value.customSections || [])
-      previewHtml.value = renderResume(previewData.value, withCustom)
+      previewHtml.value = renderResume(previewData.value, plain)
       renderTick.value++
     }
   }, 120)

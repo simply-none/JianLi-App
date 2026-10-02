@@ -15,6 +15,11 @@
       <el-option :value="600" label="半粗" />
       <el-option :value="700" label="加粗" />
     </el-select>
+    <el-tooltip :content="model.italic ? '取消斜体' : '斜体'" placement="top">
+      <button class="mini-btn italic-btn" :class="{ 'is-on': model.italic }" title="斜体" @click="toggleItalic">
+        <LucideIcon name="Italic" :size="13" />
+      </button>
+    </el-tooltip>
     <div class="ink-swatches" title="灰阶">
       <button
         v-for="i in INK_LEVELS"
@@ -54,6 +59,12 @@ const emit = defineEmits<{
 /** 切换字段显隐 */
 function toggleVisible() {
   props.model.visible = !props.model.visible
+  emit('change')
+}
+
+/** 切换斜体 */
+function toggleItalic() {
+  props.model.italic = !props.model.italic
   emit('change')
 }
 
@@ -103,6 +114,10 @@ function setInk(level: TextStyle['ink']) {
 }
 .mini-btn:hover {
   background: var(--bg-hover);
+}
+.italic-btn.is-on {
+  color: var(--color-primary);
+  background: var(--color-primary-light);
 }
 .sel {
   flex-shrink: 0;
