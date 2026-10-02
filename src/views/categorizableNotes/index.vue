@@ -293,12 +293,12 @@ onMounted(async () => {
 }
 
 .cn-sidebar {
-  width: 208px;
+  width: 240px;
   flex-shrink: 0;
 }
 
 .cn-list {
-  width: 300px;
+  width: 360px;
   flex-shrink: 0;
 }
 

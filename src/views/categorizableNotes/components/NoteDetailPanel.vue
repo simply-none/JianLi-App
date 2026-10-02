@@ -15,6 +15,10 @@
     <template v-else-if="mode === 'view' && note">
       <header class="panel-head">
         <div class="head-main">
+          <div class="view-breadcrumb">
+            <LucideIcon name="LibraryBig" class="crumb-icon" />
+            <span class="crumb-text">可归类笔记</span>
+          </div>
           <h2 class="view-title">{{ noteTitle(note) }}</h2>
           <div class="view-meta">
             <span class="meta-time" :title="`创建于 ${note.createTime || '--'}`">
@@ -234,7 +238,7 @@ defineExpose({
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-base);
+  background: var(--bg-card);
   box-sizing: border-box;
   min-width: 0;
 }
@@ -275,7 +279,7 @@ defineExpose({
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 18px 12px;
+  padding: 20px 40px 16px;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   min-height: 64px;
@@ -285,15 +289,33 @@ defineExpose({
     flex: 1;
     min-width: 0;
 
+    .view-breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+
+      .crumb-icon {
+        font-size: 13px;
+      }
+
+      .crumb-text {
+        font-weight: 500;
+      }
+    }
+
     .view-title {
-      margin: 0 0 6px;
-      font-size: 18px;
+      margin: 0 0 8px;
+      font-size: 34px;
       font-weight: 700;
       color: var(--text-primary);
-      line-height: 1.4;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      line-height: 1.25;
+      overflow: visible;
+      text-overflow: clip;
+      white-space: normal;
+      word-break: break-word;
     }
 
     .view-meta {
@@ -369,7 +391,7 @@ defineExpose({
 .panel-body {
   flex: 1;
   min-height: 0;
-  padding: 14px 18px 16px;
+  padding: 12px 40px 56px;
   display: flex;
   box-sizing: border-box;
 

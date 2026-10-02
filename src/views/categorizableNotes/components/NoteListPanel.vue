@@ -166,14 +166,14 @@ function formatTime(time?: string): string {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-base);
+  background: var(--bg-card);
   border-right: 1px solid var(--border-subtle);
   box-sizing: border-box;
   min-width: 0;
 }
 
 .list-head {
-  padding: 12px 12px 8px;
+  padding: 16px 16px 10px;
 
   .search-box {
     display: flex;
@@ -181,7 +181,7 @@ function formatTime(time?: string): string {
     gap: 8px;
     padding: 0 10px;
     height: 34px;
-    background: var(--bg-card);
+    background: var(--bg-base);
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
     transition: border-color 0.15s, box-shadow 0.15s;
@@ -262,11 +262,10 @@ function formatTime(time?: string): string {
 
 /* 行式列表 */
 .note-row {
-  padding: 10px 14px;
+  padding: 12px 16px;
   cursor: pointer;
   border-bottom: 1px solid var(--border-subtle);
-  border-left: 2px solid transparent;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.15s;
 
   &:hover {
     background: var(--bg-hover);
@@ -277,11 +276,10 @@ function formatTime(time?: string): string {
   }
 
   &.active {
-    background: color-mix(in srgb, var(--color-primary) 8%, transparent);
-    border-left-color: var(--color-primary);
+    background: var(--bg-hover);
 
     .row-title {
-      color: var(--color-primary);
+      color: var(--text-primary);
     }
   }
 
@@ -294,8 +292,8 @@ function formatTime(time?: string): string {
     .row-title {
       flex: 1;
       min-width: 0;
-      font-size: 14px;
-      font-weight: 600;
+      font-size: 15px;
+      font-weight: 500;
       color: var(--text-primary);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -304,14 +302,14 @@ function formatTime(time?: string): string {
 
     .row-time {
       flex-shrink: 0;
-      font-size: 11px;
+      font-size: 12px;
       color: var(--text-muted);
     }
   }
 
   .row-excerpt {
     margin: 4px 0 6px;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-secondary);
     line-height: 1.5;
     overflow: hidden;
@@ -335,9 +333,9 @@ function formatTime(time?: string): string {
       overflow: hidden;
 
       .row-tag {
-        font-size: 11px;
-        padding: 1px 7px;
-        border-radius: 9px;
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 13px;
         line-height: 1.5;
         cursor: pointer;
         white-space: nowrap;
@@ -368,7 +366,7 @@ function formatTime(time?: string): string {
 
         &:hover {
           background: var(--bg-hover);
-          color: var(--color-primary);
+          color: var(--text-primary);
         }
 
         &.danger:hover {

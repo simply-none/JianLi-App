@@ -185,7 +185,7 @@ async function confirmDeleteTag(tag: NoteTag) {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-sidebar);
+  background: var(--bg-base);
   border-right: 1px solid var(--border-subtle);
   box-sizing: border-box;
 }
@@ -202,7 +202,7 @@ async function confirmDeleteTag(tag: NoteTag) {
 
     .brand-icon {
       font-size: 18px;
-      color: var(--color-primary);
+      color: var(--text-secondary);
     }
 
     .brand-name {
@@ -237,8 +237,8 @@ async function confirmDeleteTag(tag: NoteTag) {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
   cursor: pointer;
   color: var(--text-secondary);
   transition: background 0.15s, color 0.15s;
@@ -254,12 +254,12 @@ async function confirmDeleteTag(tag: NoteTag) {
   }
 
   &.active {
-    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-    color: var(--color-primary);
+    background: var(--bg-active-btn);
+    color: var(--text-primary);
     font-weight: 600;
 
     .nav-count {
-      color: var(--color-primary);
+      color: var(--text-muted);
     }
   }
 
@@ -277,7 +277,7 @@ async function confirmDeleteTag(tag: NoteTag) {
 
   .nav-name {
     flex: 1;
-    font-size: 13px;
+    font-size: 14px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -328,7 +328,7 @@ async function confirmDeleteTag(tag: NoteTag) {
     font-size: 12px;
     color: var(--text-muted);
     cursor: pointer;
-    border-radius: 8px;
+    border-radius: 6px;
 
     &:hover {
       background: var(--bg-hover);
@@ -378,14 +378,14 @@ async function confirmDeleteTag(tag: NoteTag) {
     color: var(--text-secondary);
     background: transparent;
     border: 1px dashed var(--border-subtle);
-    border-radius: 8px;
+    border-radius: 6px;
     cursor: pointer;
     transition: all 0.15s;
 
     &:hover {
-      color: var(--color-primary);
-      border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
-      background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+      background: var(--bg-hover);
     }
   }
 }
