@@ -156,6 +156,7 @@ export const iconMap: Record<string, string> = {
   todoList: 'CircleCheckBig',
   ttsTest: 'AudioLines',
   ebookReader: 'BookOpenText',
+  bibliotype: 'BookMarked',
   screenshot: 'Camera',
   accounting: 'Wallet',
   stock: 'TrendingUp',

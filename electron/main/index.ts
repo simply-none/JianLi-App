@@ -42,6 +42,7 @@ import { initBrowserPermission, setPermissionWindowGetter } from "./module/brows
 import { initDownloader } from "./module/download/index.ts";
 import { initResource } from "./module/resource.ts";
 import { initResume } from "./module/resume.ts";
+import { initBibliotype } from "./module/bibliotype.ts";
 import { initQrCode } from "./module/qrcode.ts";
 import { initTwoFactor } from "./module/twoFactor.ts";
 import { initPasswordVault } from "./module/passwordVault.ts";
@@ -116,6 +117,7 @@ async function runDeferredInits(): Promise<void> {
     ['browserPermission', initBrowserPermission],
     ['downloader', initDownloader],
     ['resume', initResume],
+    ['bibliotype', initBibliotype],
     ['qrCode', initQrCode],
     ['sync', initSync],
     ['transfer', initTransfer],

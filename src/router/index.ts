@@ -54,6 +54,7 @@ export const RouteNames = {
   ACCOUNTING_MINI: "accountingMini",
   TTS_TEST: "ttsTest",
   EBOOK_READER: "ebookReader",
+  BIBLIOTYPE: "bibliotype",
   SCREENSHOT: "screenshot",
   SCREENSHOT_SELECT: "screenshotSelect",
   STICKER: "sticker",
@@ -342,6 +343,14 @@ export const layoutRouters: RouteRecordRaw[] = [
     component: () => import("@/views/ebookReader/index.vue"),
     meta: {
       title: "电子书阅读器",
+    },
+  },
+  {
+    path: "/bibliotype",
+    name: RouteNames.BIBLIOTYPE,
+    component: () => import("@/views/bibliotype/index.vue"),
+    meta: {
+      title: "书籍排版",
     },
   },
   {

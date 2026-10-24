@@ -46,7 +46,7 @@ agent_created: true
 - 文件互传双端方案与模块文档（双端批量互传，#9–#21 增强全部向后兼容）：`references/modules/file-transfer.md`
 - 逐模块文档（`references/modules/`，处理具体模块前先读对应文件）：
   - **效率 / 提醒类**：`habit` `reminder` `todo` `pomodoro` `countdown` `command-palette` `theme-conversation` `window-mode` `shortcut` `home-mode` `route-setting` `settings` `quick-note` `sticker` `app-lock` `two-factor` `file-vault`
-  - **内容 / 数据类**：`clipboard` `notebook` `categorizable-notes` `ebook-reader` `accounting` `stock` `flow` **`mindmap`（思维导图，自研树布局 + 六种方向（左右/右向/左向/向下/鱼骨/时间轴）/ 撤销重做 / 搜索 / 节点右键菜单 / 剪切粘贴 / 分支聚焦 / 大纲面板 / 框选多选 / 拖放换父 / 节点分支色·背景色·文字色·图标·超链接 / 手动拖拽固定坐标 / MiniMap / SVG·PNG 导出 / XMind·FreeMind·OPML 互操作 / 待办·笔记·主题对话一键生成 / 导出为待办 / 命令面板打开指定导图）** `function` `color-palette` `resume`
+  - **内容 / 数据类**：`clipboard` `notebook` `categorizable-notes` `ebook-reader` **`bibliotype`（书籍排版工作台，独立窗口加载 bibliotype 独立前端：md/html/txt/docx/epub 导入 + 排版阅读 + 编辑 + 主进程 printToPDF 矢量 PDF 落盘）** `accounting` `stock` `flow` **`mindmap`（思维导图，自研树布局 + 六种方向（左右/右向/左向/向下/鱼骨/时间轴）/ 撤销重做 / 搜索 / 节点右键菜单 / 剪切粘贴 / 分支聚焦 / 大纲面板 / 框选多选 / 拖放换父 / 节点分支色·背景色·文字色·图标·超链接 / 手动拖拽固定坐标 / MiniMap / SVG·PNG 导出 / XMind·FreeMind·OPML 互操作 / 待办·笔记·主题对话一键生成 / 导出为待办 / 命令面板打开指定导图）** `function` `color-palette` `resume`
   - **系统 / 工具类**：`system-info` `weather` `crawler` `spider` `high-perf-sql` `file-rela` `resource-manage` `screenshot` `browser` `downloader` `about` `safety-protection` `app-cache` `backup` `tts` `small-window` `home` `data-acquisition` `dev-toolbox` `qr-code` `sync` `file-transfer` `ferry` **`note-slip`（小纸条，P1-6 双端同名）**
 
 ## 使用方式
@@ -69,6 +69,8 @@ agent_created: true
 
 ### 变更里程碑（现状 + 关键决策）
 > 按功能归并；详细的逐轮调试 / 补丁过程见各模块文档与 `risks.md`，此处只留「当前状态 + 关键架构决策」。
+
+- **书籍排版（bibliotype）接入批次（2026-10-24）**：菜单「书籍排版」入口页 + **独立窗口工作台**——加载 bibliotype 独立前端（`C:\cod\note_npm` 仓库 demo：md/html/txt/docx/epub 导入 + 书籍级排版阅读/编辑），生产加载 extraResources `bibliotype-demo/`（`npm run copy:demo` 从 bibliotype 仓库拷入，构建须 `VITE_BASE_PATH=./`），dev 加载 `VITE_BIBLIOTYPE_DEV_URL`（缺省 http://127.0.0.1:5173/）。**架构决策**：① 工作台是独立前端，不经小窗四件套，由主进程 `bibliotype:open-workspace` 开窗（单例聚焦）；② **矢量 PDF 导出走会话协议 + 分段多文件**（书档里同一缺字图以完整 data URI 逐处重复、整本数百 MB，任何「整本一次过 IPC」都撞 `Array buffer allocation failed`；整本一次 printToPDF 撞隐藏窗口渲染上限）：渲染端 `dedupeInlineImages` 把 data URI 收敛为唯一令牌 → `export-begin` / 逐张 `export-asset`（**宿主收即写临时资源文件**，内存 O(1)）→ `export-prepare` 主进程缓存分页器（`rehydrateInlineImages` 还原相对路径）→ 工作台弹窗按段逐次 `export-segment`（`renderPageRange` 只含该段页面）**每段独立打印落盘为 `书名_00x.pdf`**（不合并单文件，弹窗停留逐段显示状态与路径，可中止保留已完成）；
 
 - **简历排版引擎扩展批次（2026-10-02）**：清理死设置（装饰线 segment/text、TextStyle.letterSpacing、ModuleStyle.kind——自定义模块判断统一走 `custom:` 前缀）+ 修复 3 个行为缺陷（① 排版弹窗展开技能卡片会因 fieldBase 错用兜底基线把技能名字重 500 静默物化成 400；② 应用预设丢自定义模块排版项 → `ensureCustomModuleStyles` 在 apply 与 renderResume 渲染层双层并集补齐；③ **条目间距被分页错位**——条目容器 padding-bottom 被切页克隆拆到条目头之后，表现为条目标题紧贴上一条内容，条目/行间距改独立 `.rfs-gap` 间隔元素根治，自定义模块 rowGap 同理）+ 行首 `.rfs-gap` 跨页清理（嵌套感知）。新增设置：模块标题文案覆盖 titleText、标题-正文间距、日期间距、列表自定义符号/符号尺寸/两端对齐/**上方间距 topGap**、技能 flow/rows 排布+名称间距、基本信息对齐/联系行位置、自定义模块行内块间距、斜体开关、**纸张尺寸 a4/letter**（PAGE_SIZE_DIMS 唯一来源 → data-page-* → paginate → printToPDF 全链路同源，改主进程 resume.ts 需重启）。**间距模型铁律**：会被切页拆分克隆的容器（条目/行 div）禁止用 padding 承载与下一项的间距，一律用 `.rfs-gap`。顺带修复 LucideIcon 7 个漏登记图标（UserRound/GraduationCap/FolderKanban/SlidersHorizontal/LayoutTemplate/Wand2/Italic 此前静默 fallback）。沙箱自证：vue-tsc 全绿 + SFC 12 文件编译 + 引擎真实源码断言 60 项 + 图标扫描。双栏/页码/JSON 导入导出用户拍板暂缓。详见 `references/modules/resume.md`。
 

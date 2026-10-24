@@ -25,6 +25,13 @@ export default defineConfig(({ command }) => {
     resolve: {
       alias: {
         '@': resolve(__dirname, './src'),
+        // bibliotype 打印导出器（构建产物直连，绕开 npm 无法安装 monorepo workspace:* 依赖的问题；
+        // Node 可用、无需 DOM。路径可被 BIBLIOTYPE_EXPORTER_ENTRY 覆盖）
+        'bibliotype-printer': resolve(
+          __dirname,
+          process.env.BIBLIOTYPE_EXPORTER_ENTRY ||
+            '../../note_npm/packages/exporter-pdf/dist/index.js',
+        ),
       }
     },
     css: {
@@ -52,12 +59,22 @@ export default defineConfig(({ command }) => {
             }
           },
           vite: {
+            resolve: {
+              // 主进程构建同样要命中 bibliotype-printer 别名（嵌套构建不完全继承顶层 resolve）
+              alias: {
+                'bibliotype-printer': resolve(
+                  __dirname,
+                  process.env.BIBLIOTYPE_EXPORTER_ENTRY ||
+                    '../../note_npm/packages/exporter-pdf/dist/index.js',
+                ),
+              },
+            },
             build: {
               sourcemap,
               minify: isBuild,
               outDir: 'dist-electron/main',
               rollupOptions: {
-                // Some third-party Node.js libraries may not be built correctly by Vite, especially `C/C++` addons, 
+                // Some third-party Node.js libraries may not be built correctly by Vite, especially `C/C++` addons,
                 // we can use `external` to exclude them to ensure they work correctly.
                 // Others need to put them in `dependencies` to ensure they are collected into `app.asar` after the app is built.
                 // Of course, this is not absolute, just this way is relatively simple. :)
