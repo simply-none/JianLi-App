@@ -79,8 +79,9 @@
   bibliotype 侧 `pnpm dev:demo` 热更新即可，无需拷贝。
 - 未构建 demo 产物就开工作台 → loadFile 找不到 index.html，窗口白屏；copy:demo 会校验
   源目录存在 index.html 否则报错退出。
-- 工作台内的 EPUB 导出仍走浏览器 `<a download>` 语义（未接宿主落盘），Electron
-  默认会弹下载处理；PDF 已走 IPC 落盘不受影响。
+- 独立窗口形态加载的是 demo **构建产物**：其中 EPUB / 文本导出仍走浏览器 `<a download>`
+  语义（Electron 默认弹下载处理）；PDF 已走 IPC 落盘不受影响。
+- **融合路由页形态**已按宿主判别式分流（见下节「导出分流」）。
 
 ## 融合路由页形态（2026-10-25 接入批次）
 
@@ -161,6 +162,26 @@ set BIBLIOTYPE_REPO=D:\code\bibliotype && npm run sync:bibliotype
 样式设置（`SQLiteStyleStore`）复用既有 `settings` 表做小载荷 KV，**不新增表、不升
 `SQLITE_SCHEMA_VERSION`**；键沿用 `bt-style:snapshot:<scope>` / `bt-style:presets`。
 
+### 导出分流（`host.isDesktop` 判别式）
+
+demo 侧 `src/host/types.ts` 增加 `isDesktop`，`host/web.ts` 恒 `false`、`host/electron.ts`
+恒 `true`；`use-export.ts` 与 `BookInfoDialog.vue` 只读这一个判别式，不写
+`window.electronPdf` / `ipcRenderer` 探针分支。复制到本仓库后 `host/index.ts` =
+`host/electron.ts`，即恒走桌面链路。
+
+| 能力 | 桌面（本仓库） | Web（demo 直开） |
+| --- | --- | --- |
+| EPUB / 书库 zip | `host.downloadBytes` → `export-buffer-to-cache`（`sendSync`）落 `fileCachePath`，提示带绝对路径 | Blob + `a[download]` |
+| DC / CNMARC 文本 | `host.downloadText` → `export-text-to-cache`，提示带绝对路径 | Blob + `a[download]` |
+| PDF | 恒矢量：优先 `window.electronPdf` 桥（单文件经 `host.downloadBytes` 落盘）；否则 `bibliotype:export-*` 分段会话逐段落盘；两者皆无 → 明确报错 | `pdfExportMode` 分流：应用内逐段光栅 / 打印对话框 |
+
+`host.downloadBytes` / `downloadText` 返回 `{ ok, path?, error? }`：失败原因与落盘路径
+都会进消息条（`export-*-to-cache` 的 `{ success, path, message }` 由 `invokeSync` 归一）。
+
+> ★ 参数顺序固定 `downloadText(text, filename, mime?)`。历史上 `BookInfoDialog.vue` 写反
+> （把文件名当正文），Electron 侧表现为 `path.resolve` 失败且被静默吞掉——「导出不生效」的
+> 直接原因之一。
+
 ### `bibliotype:sql-*` 通道契约
 
 渲染端 `SqliteDriver` 实现 → IPC → 主进程执行器（`bibliotype-store.ts`）。**全部异步**，
@@ -212,12 +233,12 @@ demo 的 4 个全局 CSS 会污染宿主主窗口，故不全局引入：
 
 启动 Electron 后逐项确认：
 
-- [ ] `app.getPath('userData')/bibliotype.db` 生成，且含五表（`*.db-wal` / `*.db-shm` 同时在）；
+- [ ] `fileCachePath/jianli-app-bibliotype.db` 生成，且含五表（`*.db-wal` / `*.db-shm` 同时在）；
 - [ ] 导入一本书 → 关闭重开 → 书目仍在（书库表写入生效）；
 - [ ] 阅读进度 / 书签保存 → 重开恢复；
 - [ ] 样式设置修改 → 重开保持（`SQLiteStyleStore` 落库）；
-- [ ] EPUB 导出与纯文本导出落 `fileCachePath`，路径提示正常；
-- [ ] PDF 导出走 `bibliotype:export-*` 会话，分段文件落盘；
+- [ ] EPUB 导出与 DC / CNMARC 文本导出落 `fileCachePath`，提示文案带绝对路径；
+- [ ] PDF 导出走 `bibliotype:export-*` 会话，分段文件落盘（`书名_00x.pdf`）；
 - [ ] DevTools → Application → Local Storage 里偏好键全部带 `bt:` 前缀；
 - [ ] 离开 `/bibliotypeStudio` 后，`<html>` 的 `data-*` 与 `meta[theme-color]` 恢复，
       `<style id="bt-studio-global-style">` 已移除（宿主主题无残留）。
