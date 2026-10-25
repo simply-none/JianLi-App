@@ -34,7 +34,8 @@
     "build": "set NODE_OPTIONS=--max-old-space-size=10240&& npm run prestart && vue-tsc --noEmit && vite build &&  electron-builder",
     "preview": "npm run prestart && vite preview",
     "fetch-electron": "node scripts/fetch-electron.cjs",
-    "copy:demo": "node scripts/copy-bibliotype-demo.cjs"
+    "copy:demo": "node scripts/copy-bibliotype-demo.cjs",
+    "sync:bibliotype": "node scripts/sync-bibliotype-studio.cjs"
   },
   "devDependencies": {
     "@dagrejs/dagre": "^1.1.8",

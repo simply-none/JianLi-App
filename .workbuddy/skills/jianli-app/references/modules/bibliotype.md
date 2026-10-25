@@ -96,6 +96,34 @@
 - 约束：demo 源码是**单一上源**——改动只在 `C:\cod\note_npm\apps\demo` 进行，再同步过来；
   禁止在本仓库副本里做「不可回传」的独立修改。
 
+### 同步命令（推荐入口）
+
+改完 demo 源码后，在本仓库执行：
+
+```bash
+npm run sync:bibliotype
+```
+
+脚本 `scripts/sync-bibliotype-studio.cjs` 会整体重建 `src/views/bibliotypeStudio/`（100 个文件），
+并同步主进程 `electron/main/module/bibliotype-store.ts`，复制规则同下一节的映射表：
+
+- 自动排除 `__tests__`、`main.ts`、`host/web.ts`；
+- 自动用 `host/electron.ts` 覆盖生成 `host/index.ts`；
+- 上源缺少 `App.vue` / `host/electron.ts` / `styles/base.css` / 执行器时中止（避免误删宿主目录）。
+
+目录位置可覆盖（仓库换了位置也能用）：
+
+| 环境变量 | 缺省值 | 说明 |
+| --- | --- | --- |
+| `BIBLIOTYPE_REPO` | 本仓库相邻目录 `..\..\note_npm` | bibliotype 仓库根 |
+| `BIBLIOTYPE_STUDIO_DIR` | `src/views/bibliotypeStudio` | 融合路由页目标目录 |
+
+```bash
+set BIBLIOTYPE_REPO=D:\code\bibliotype && npm run sync:bibliotype
+```
+
+> 目标目录是**整体重建**：不要在其中做不可回传的修改，所有改动回到 demo 侧再做。
+
 ### 复制映射（`apps/demo` → 本仓库）
 
 | demo 侧 | 本仓库侧 | 说明 |
