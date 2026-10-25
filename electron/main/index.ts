@@ -43,6 +43,7 @@ import { initDownloader } from "./module/download/index.ts";
 import { initResource } from "./module/resource.ts";
 import { initResume } from "./module/resume.ts";
 import { initBibliotype } from "./module/bibliotype.ts";
+import { initBibliotypeStore } from "./module/bibliotype-store.ts";
 import { initQrCode } from "./module/qrcode.ts";
 import { initTwoFactor } from "./module/twoFactor.ts";
 import { initPasswordVault } from "./module/passwordVault.ts";
@@ -118,6 +119,8 @@ async function runDeferredInits(): Promise<void> {
     ['downloader', initDownloader],
     ['resume', initResume],
     ['bibliotype', initBibliotype],
+    // 排版工作台（融合路由页）SQLite 执行器：注册 bibliotype:sql-* 通道
+    ['bibliotypeStore', initBibliotypeStore],
     ['qrCode', initQrCode],
     ['sync', initSync],
     ['transfer', initTransfer],

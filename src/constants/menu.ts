@@ -64,6 +64,7 @@ export const menuGroupDefs: MenuGroupDef[] = [
       'browser',
       'ebookReader',
       'bibliotype',
+      'bibliotypeStudio',
       'screenshot',
       'downloader',
       'colorPalette',

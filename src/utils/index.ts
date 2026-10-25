@@ -157,6 +157,7 @@ export const iconMap: Record<string, string> = {
   ttsTest: 'AudioLines',
   ebookReader: 'BookOpenText',
   bibliotype: 'BookMarked',
+  bibliotypeStudio: 'BookOpen',
   screenshot: 'Camera',
   accounting: 'Wallet',
   stock: 'TrendingUp',

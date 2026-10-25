@@ -82,6 +82,114 @@
 - 工作台内的 EPUB 导出仍走浏览器 `<a download>` 语义（未接宿主落盘），Electron
   默认会弹下载处理；PDF 已走 IPC 落盘不受影响。
 
+## 融合路由页形态（2026-10-25 接入批次）
+
+> 在原有「独立窗口 + 构建产物」形态之外，新增**源码级融合**形态：bibliotype demo 的
+> Vue 源码直接复制进本仓库，作为主窗口内的普通路由页 `/bibliotypeStudio` 运行。
+> 两种形态并存，互不影响：独立窗口（`/bibliotype` 入口 → `bibliotype:open-workspace`）
+> 仍加载 demo 构建产物；融合路由页加载本仓库内的源码副本。
+
+### 职责与定位
+
+- 主窗口路由页「排版工作台」：完整的书籍导入 / 排版 / 编辑 / 导出能力，原生嵌入主窗口。
+- 优点：与主窗口共享 preload、主题、路由与窗口生命周期；改代码即生效（dev 热更新）。
+- 约束：demo 源码是**单一上源**——改动只在 `C:\cod\note_npm\apps\demo` 进行，再同步过来；
+  禁止在本仓库副本里做「不可回传」的独立修改。
+
+### 复制映射（`apps/demo` → 本仓库）
+
+| demo 侧 | 本仓库侧 | 说明 |
+| --- | --- | --- |
+| `apps/demo/src/**` | `src/views/bibliotypeStudio/**` | 整体复制，**排除 `__tests__`**（测试全局声明会与宿主冲突） |
+| `apps/demo/src/main.ts` | 不复制 | 由 wrapper 接管挂载 |
+| `apps/demo/src/host/web.ts` | 不复制 | Web 宿主实现，Electron 侧不需要 |
+| `apps/demo/src/host/electron.ts` | `src/views/bibliotypeStudio/host/index.ts` | **用 Electron 实现覆盖 index 入口**（demo 里 `index.ts` 原本只 `export * from './web.js'`） |
+| `apps/demo/src/styles/{base,skins,scrollbars,interaction}.css` | 同名复制 | 由 wrapper 以 `?inline` 引入，见「样式隔离」 |
+| `apps/demo/electron/main/module/bibliotype-store.ts` | `electron/main/module/bibliotype-store.ts` | 主进程 SQLite 执行器，**双向同步** |
+
+### 依赖安装
+
+- demo 用 npm workspace 协议（`workspace:*`），本仓库无法直接装。
+- 现方案：在 note_npm 侧先 `pnpm pack` 出全部 `@bibliotype/*` 的 tarball（15 个，放
+  `vendor/bibliotype/`），本仓库 `package.json` 用 `file:vendor/bibliotype/*.tgz` 安装。
+  `@bibliotype/fonts` 发布包依赖里含未转换的 `workspace:*`，必须一并本地安装，否则
+  npm 报 `EUNSUPPORTEDPROTOCOL`。
+- `tsconfig.json` 的 `moduleResolution` 必须为 `Bundler`（`Node` 不认
+  `@bibliotype/classical/editor` 这类 exports 子路径）。
+- 待 bibliotype 正式发版后，把 `file:` 依赖换回 registry 版本。
+
+### 存储布局
+
+| 项 | 位置 | 说明 |
+| --- | --- | --- |
+| 书库 / 书档 / 样式快照 / 样式预设 / 全文字典 | `app.getPath('userData')/bibliotype.db` | SQLite 五表；WAL + `busy_timeout` 5000 + `serialize()` |
+| 偏好小数据 | `localStorage`，键统一 `bt:` 前缀 | 经 `host.storageKey()` 加前缀，避免与宿主键冲突 |
+| 导出落盘 | `fileCachePath`（`export-buffer-to-cache` / `export-text-to-cache`） | 与宿主其他导出行为一致 |
+
+样式设置（`SQLiteStyleStore`）复用既有 `settings` 表做小载荷 KV，**不新增表、不升
+`SQLITE_SCHEMA_VERSION`**；键沿用 `bt-style:snapshot:<scope>` / `bt-style:presets`。
+
+### `bibliotype:sql-*` 通道契约
+
+渲染端 `SqliteDriver` 实现 → IPC → 主进程执行器（`bibliotype-store.ts`）。**全部异步**，
+BLOB 双向统一 `Uint8Array`（渲染）↔ `Buffer`（主进程）。
+
+| 通道 | 方向 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| `bibliotype:sql-exec` | 渲染→主（invoke） | `{ sql }` | 无（DDL / PRAGMA 专用，**不带 params**） |
+| `bibliotype:sql-run` | 渲染→主（invoke） | `{ sql, params? }` | `{ changes }` |
+| `bibliotype:sql-get` | 渲染→主（invoke） | `{ sql, params? }` | 单行对象 / `null` |
+| `bibliotype:sql-all` | 渲染→主（invoke） | `{ sql, params? }` | 行对象数组 |
+| `bibliotype:sql-tx-begin` / `-commit` / `-rollback` | 渲染→主（invoke） | 无 | 无 |
+
+- 主进程**无 schema、无业务逻辑**：建表与迁移由渲染端 `@bibliotype/adapter-sqlite` 的
+  `ensureSchema` 经 `sql-exec` 执行，执行器只做语句转发。
+- **事务是单槽**（`BEGIN IMMEDIATE / COMMIT / ROLLBACK`，不传 `txId`）：嵌套事务直接报错；
+  悬挂事务 **30s 自动回滚**（渲染端崩溃时不会把库永久锁在写事务里）。
+- 不经 preload 封装，渲染端用 `window.ipcRenderer.handlePromise` 直连（与独立窗口导出一致）。
+
+### 样式隔离（wrapper 方案）
+
+demo 的 4 个全局 CSS 会污染宿主主窗口，故不全局引入：
+
+1. `src/views/bibliotypeStudio.vue` 用 `?inline` 导入 `base / skins / scrollbars / interaction`；
+2. 挂载时注入 `<style id="bt-studio-global-style">`；卸载时移除；
+3. 同时保存并还原 `<html>` 的 `data-skin / data-density / data-motion / data-scrollbar / data-night`
+   与 `meta[theme-color]`，保证离开页面后宿主主题回到原状；
+4. `@bibliotype/vue/style.css` 与 `App` 是静态引入（组件级样式，不污染全局）。
+
+### 与独立窗口并存
+
+- `/bibliotype`（独立窗口入口）与 `/bibliotypeStudio`（融合路由页）是两个独立入口，
+  菜单「效率工具」下并列。
+- 两者共享同一个 `bibliotype.db`（同 userData）——数据互通，但**不要同时打开同一本书
+  做写操作**（SQLite 单 Writer，虽 WAL 允许并发读，写仍串行）。
+- 独立窗口那份是构建产物，融合这份是源码副本，改完 demo 代码需各走各的更新路径：
+  产物走 `npm run copy:demo`，源码走复制映射。
+
+### 特有坑 / 注意
+
+- ★ 复制时**必须排除 `__tests__`**，否则 demo 测试里的 `window.ipcRenderer` 全局声明会与
+  宿主 `vite-env.d.ts` 冲突（TS2687 / TS2717）。
+- ★ demo 侧访问 `window.ipcRenderer` 一律用局部接口 + `as unknown as` 断言，**不要在源码
+  里 `declare global`**（会污染宿主类型，同一坑第 2 次出现）。
+- ★ 改 `electron/main/module/bibliotype-store.ts` 需重启 Electron（红线 2）。
+- ★ 复制后需重跑 `vue-tsc --noEmit` 验证；不要用 `npm run build`（耗时过长，见验证规则）。
+
+### 实机验证清单（J5）
+
+启动 Electron 后逐项确认：
+
+- [ ] `app.getPath('userData')/bibliotype.db` 生成，且含五表（`*.db-wal` / `*.db-shm` 同时在）；
+- [ ] 导入一本书 → 关闭重开 → 书目仍在（书库表写入生效）；
+- [ ] 阅读进度 / 书签保存 → 重开恢复；
+- [ ] 样式设置修改 → 重开保持（`SQLiteStyleStore` 落库）；
+- [ ] EPUB 导出与纯文本导出落 `fileCachePath`，路径提示正常；
+- [ ] PDF 导出走 `bibliotype:export-*` 会话，分段文件落盘；
+- [ ] DevTools → Application → Local Storage 里偏好键全部带 `bt:` 前缀；
+- [ ] 离开 `/bibliotypeStudio` 后，`<html>` 的 `data-*` 与 `meta[theme-color]` 恢复，
+      `<style id="bt-studio-global-style">` 已移除（宿主主题无残留）。
+
 ## 2026-10-24 接入批次
 
 - 主进程 `module/bibliotype.ts`（`bibliotype:open-workspace` / `bibliotype:export-pdf` 两条 IPC，
