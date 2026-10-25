@@ -32,12 +32,14 @@
 import { BrowserWindow, app, ipcMain } from "electron";
 import fs from "node:fs";
 import path from "node:path";
+import log from "electron-log";
 import { PDFDocument } from "pdf-lib";
 import { appRoot, preload } from "../variables.ts";
 import { store } from "./store.ts";
 import {
   createPrintPager,
   rehydrateInlineImages,
+  renderPrintHtml,
   resolveBleedPx,
   type BookDocument,
   type PrintDocumentOptions,
@@ -190,8 +192,10 @@ function handleExportBegin(): { exportId?: string; error?: string } {
     const dir = path.join(app.getPath("temp"), id);
     fs.mkdirSync(dir, { recursive: true });
     exportSession = { id, dir, aborted: false, pager: null };
+    log.info(`[bibliotype:export-begin] 会话已创建：${id}（临时目录 ${dir}）`);
     return { exportId: id };
   } catch (err: any) {
+    log.error("[bibliotype:export-begin] 创建会话失败:", err);
     return { error: err?.message || String(err) };
   }
 }
@@ -242,27 +246,37 @@ function handleExportPrepare(
   _event: unknown,
   params: { exportId?: string; document?: BookDocument; options?: PrintDocumentOptions },
 ): { pageCount?: number; error?: string } {
-  if (exportSession === null || params?.exportId !== exportSession.id) {
-    return { error: "导出会话不存在或已过期" };
-  }
-  if (params?.document === undefined || typeof params.document !== "object") {
-    return { error: "缺少瘦身书档（document）" };
-  }
-  /* 令牌 src 还原为相对资源路径（<exportId>/<token>.<ext>，相对临时根目录）；
-   * rehydrate 原地修改——document 是本会话收到的私有副本 */
-  rehydrateInlineImages(params.document as BookDocument, (token) => {
-    for (const extension of [".png", ".jpg", ".svg", ".gif", ".webp"]) {
-      if (fs.existsSync(path.join(exportSession.dir, `${token}${extension}`))) {
-        return `${exportSession.id}/${token}${extension}`;
-      }
+  try {
+    if (exportSession === null || params?.exportId !== exportSession.id) {
+      return { error: "导出会话不存在或已过期" };
     }
-    return undefined;
-  });
-  exportSession.pager = createPrintPager(params.document as BookDocument, {
-    ...(params.options ?? {}),
-    mode: "paged",
-  });
-  return { pageCount: exportSession.pager.pageCount };
+    if (params?.document === undefined || typeof params.document !== "object") {
+      return { error: "缺少瘦身书档（document）" };
+    }
+    /* 令牌 src 还原为相对资源路径（<exportId>/<token>.<ext>，相对临时根目录）；
+     * rehydrate 原地修改——document 是本会话收到的私有副本 */
+    rehydrateInlineImages(params.document as BookDocument, (token) => {
+      for (const extension of [".png", ".jpg", ".svg", ".gif", ".webp"]) {
+        if (fs.existsSync(path.join(exportSession!.dir, `${token}${extension}`))) {
+          return `${exportSession!.id}/${token}${extension}`;
+        }
+      }
+      return undefined;
+    });
+    exportSession.pager = createPrintPager(params.document as BookDocument, {
+      ...(params.options ?? {}),
+      mode: "paged",
+    });
+    log.info(
+      `[bibliotype:export-prepare] 预分页完成：${exportSession.pager.pageCount} 页（会话 ${exportSession.id}）`,
+    );
+    return { pageCount: exportSession.pager.pageCount };
+  } catch (err: any) {
+    /* 预分页失败（书档结构 / 打印选项 / 字体资源异常）：必须回传原因，
+     * 渲染端弹窗据此显示，不能静默（否则表现为「导出成功但没有文件」） */
+    log.error("[bibliotype:export-prepare] 预分页失败:", err);
+    return { error: err?.message || String(err) };
+  }
 }
 
 /** 打印一个分段并落盘（会话分页器渲染区间子集 → 隐藏窗口 printToPDF → 写缓存目录） */
@@ -315,8 +329,15 @@ async function handleExportSegment(
     const targetDir = resolveExportDir(params?.dir);
     const fullPath = path.resolve(targetDir, filename);
     fs.writeFileSync(fullPath, buffer);
+    /* 落盘后复核：printToPDF 若产出空字节，也必须报错而不是「成功」 */
+    const size = fs.statSync(fullPath).size;
+    if (size === 0) {
+      return { success: false, error: `PDF 为空（printToPDF 未产出内容）：${fullPath}` };
+    }
+    log.info(`[bibliotype:export-segment] 已落盘 ${from + 1}-${to + 1} 页（${size} 字节）→ ${fullPath}`);
     return { success: true, path: fullPath };
   } catch (err: any) {
+    log.error(`[bibliotype:export-segment] ${params?.from}-${params?.to} 段打印失败:`, err);
     return { success: false, error: err?.message || String(err) };
   } finally {
     if (win !== null && !win.isDestroyed()) win.destroy();
@@ -476,11 +497,18 @@ async function handleExportRun(
     const targetDir = resolveExportDir(params.dir);
     const fullPath = path.resolve(targetDir, filename);
     fs.writeFileSync(fullPath, bytes);
+    const size = fs.statSync(fullPath).size;
+    if (size === 0) {
+      cleanupSession(session);
+      return { success: false, error: `PDF 为空（printToPDF 未产出内容）：${fullPath}` };
+    }
 
     /* 导出完成：清理会话目录 */
     cleanupSession(session);
+    log.info(`[bibliotype:export-run] 已落盘 ${pager.pageCount} 页（${size} 字节）→ ${fullPath}`);
     return { success: true, path: fullPath };
   } catch (err: any) {
+    log.error("[bibliotype:export-run] 导出失败:", err);
     if (exportSession !== null) cleanupSession(exportSession);
     return { success: false, error: err?.message || String(err) };
   }
@@ -547,8 +575,14 @@ async function handleExportPdf(
     const targetDir = resolveExportDir(params?.dir);
     const fullPath = path.resolve(targetDir, filename);
     fs.writeFileSync(fullPath, buffer);
+    const size = fs.statSync(fullPath).size;
+    if (size === 0) {
+      return { success: false, error: `PDF 为空（printToPDF 未产出内容）：${fullPath}` };
+    }
+    log.info(`[bibliotype:export-pdf] 已落盘（${size} 字节）→ ${fullPath}`);
     return { success: true, path: fullPath };
   } catch (err: any) {
+    log.error("[bibliotype:export-pdf] 单发导出失败:", err);
     return { success: false, error: err?.message || String(err) };
   } finally {
     if (win !== null && !win.isDestroyed()) win.destroy();

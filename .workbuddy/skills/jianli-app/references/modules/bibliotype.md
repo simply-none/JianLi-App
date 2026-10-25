@@ -173,7 +173,7 @@ demo 侧 `src/host/types.ts` 增加 `isDesktop`，`host/web.ts` 恒 `false`、`h
 | --- | --- | --- |
 | EPUB / 书库 zip | `host.downloadBytes` → `export-buffer-to-cache`（`sendSync`）落 `fileCachePath`，提示带绝对路径 | Blob + `a[download]` |
 | DC / CNMARC 文本 | `host.downloadText` → `export-text-to-cache`，提示带绝对路径 | Blob + `a[download]` |
-| PDF | 恒矢量：优先 `window.electronPdf` 桥（单文件经 `host.downloadBytes` 落盘）；否则 `bibliotype:export-*` 分段会话逐段落盘；两者皆无 → 明确报错 | `pdfExportMode` 分流：应用内逐段光栅 / 打印对话框 |
+| PDF | 恒矢量：优先 `window.electronPdf` 桥（单文件经 `host.downloadBytes` 落盘）；否则 `bibliotype:export-*` 分段会话逐段落盘；会话 begin / asset / prepare 任一步失败**自动回退** `bibliotype:export-pdf` 整本单发；两者皆无或皆失败 → 明确报错 | `pdfExportMode` 分流：应用内逐段光栅 / 打印对话框 |
 
 `host.downloadBytes` / `downloadText` 返回 `{ ok, path?, error? }`：失败原因与落盘路径
 都会进消息条（`export-*-to-cache` 的 `{ success, path, message }` 由 `invokeSync` 归一）。
@@ -181,6 +181,24 @@ demo 侧 `src/host/types.ts` 增加 `isDesktop`，`host/web.ts` 恒 `false`、`h
 > ★ 参数顺序固定 `downloadText(text, filename, mime?)`。历史上 `BookInfoDialog.vue` 写反
 > （把文件名当正文），Electron 侧表现为 `path.resolve` 失败且被静默吞掉——「导出不生效」的
 > 直接原因之一。
+
+> ★ **桌面 PDF 的头号坑：Vue 响应式对象不能过 contextBridge**。Electron 44 实测：
+> contextBridge 在「渲染端 → preload 函数参数」这层结构化克隆里支持 `Map` / `Set`，
+> 但 `ref` / `reactive` 值（Proxy）会直接抛 `An object could not be cloned.`，且异常
+> 发生在渲染端——preload 里的 `toCloneable` 消毒**来不及执行**。书档未改动节点、
+> 打印选项的 `features` / `namedStyles` 都来自 `ref`，所以 `use-export.ts` 的桌面 runner
+> 在发送前统一 `toPlainPayload` 深拷贝去代理（Map 仍为 Map）。
+
+桌面 PDF 的另外两条硬约束（防「提示成功但没文件」）：
+
+1. 主进程每次落盘后 `statSync` 复核，**0 字节即判失败**（`handleExportSegment` /
+   `handleExportRun` / `handleExportPdf` 一致）；
+2. 分段弹窗只在**至少一段为「已完成」**时才显示「全部分段导出完成」；`segments` 为空
+   必须显示红色错误并附宿主返回的原因。
+
+主进程导出全程写 `electron-log`（`%APPDATA%\jianli-app\logs\main.log`）：
+`[bibliotype:export-begin]` / `prepare` / `segment` / `run` / `export-pdf` 的页数、
+落盘绝对路径与失败堆栈都在里面；「无文件」先看这四类行有没有出现、停在哪一步。
 
 ### `bibliotype:sql-*` 通道契约
 
@@ -238,7 +256,11 @@ demo 的 4 个全局 CSS 会污染宿主主窗口，故不全局引入：
 - [ ] 阅读进度 / 书签保存 → 重开恢复；
 - [ ] 样式设置修改 → 重开保持（`SQLiteStyleStore` 落库）；
 - [ ] EPUB 导出与 DC / CNMARC 文本导出落 `fileCachePath`，提示文案带绝对路径；
-- [ ] PDF 导出走 `bibliotype:export-*` 会话，分段文件落盘（`书名_00x.pdf`）；
+- [ ] PDF 导出走 `bibliotype:export-*` 会话，分段文件落盘（`书名_00x.pdf`），弹窗每段显示绝对路径；
+      会话失败时自动回退整本单发，仍能落盘一个 `书名.pdf`；
+- [ ] 若 PDF 仍无文件：看 `%APPDATA%\jianli-app\logs\main.log` 是否出现
+      `[bibliotype:export-begin]`，据此判断是「没进主进程（渲染端 contextBridge 报
+      An object could not be cloned.）」还是「prepare / segment 失败（日志带堆栈）」；
 - [ ] DevTools → Application → Local Storage 里偏好键全部带 `bt:` 前缀；
 - [ ] 离开 `/bibliotypeStudio` 后，`<html>` 的 `data-*` 与 `meta[theme-color]` 恢复，
       `<style id="bt-studio-global-style">` 已移除（宿主主题无残留）。
