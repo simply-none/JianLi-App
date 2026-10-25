@@ -150,9 +150,13 @@ set BIBLIOTYPE_REPO=D:\code\bibliotype && npm run sync:bibliotype
 
 | 项 | 位置 | 说明 |
 | --- | --- | --- |
-| 书库 / 书档 / 样式快照 / 样式预设 / 全文字典 | `app.getPath('userData')/bibliotype.db` | SQLite 五表；WAL + `busy_timeout` 5000 + `serialize()` |
+| 书库 / 书档 / 样式快照 / 样式预设 / 全文字典 | `fileCachePath/jianli-app-bibliotype.db`（缺省 `文档目录`） | 与主库 `db.sqlite` 同目录；SQLite 五表；WAL + `busy_timeout` 5000 + `serialize()` |
 | 偏好小数据 | `localStorage`，键统一 `bt:` 前缀 | 经 `host.storageKey()` 加前缀，避免与宿主键冲突 |
 | 导出落盘 | `fileCachePath`（`export-buffer-to-cache` / `export-text-to-cache`） | 与宿主其他导出行为一致 |
+
+库文件位置由 `electron/main/index.ts` 的 `initBibliotypeStore({ dir, fileName })` 指定：
+`dir = store.get('fileCachePath') || app.getPath('documents')`，`fileName = 'jianli-app-bibliotype.db'`，
+与 newSql / backup 的 `getCachePath()` 同规则。demo 侧缺省仍是 `userData/bibliotype.db`。
 
 样式设置（`SQLiteStyleStore`）复用既有 `settings` 表做小载荷 KV，**不新增表、不升
 `SQLITE_SCHEMA_VERSION`**；键沿用 `bt-style:snapshot:<scope>` / `bt-style:presets`。

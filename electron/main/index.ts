@@ -3,7 +3,7 @@ import os from "node:os";
 import { initJob } from "./module/job.ts";
 import { initRecurrence } from "./module/recurrence.ts";
 import { initFile } from "./module/dialog.ts";
-import { initStore } from "./module/store.ts";
+import { initStore, store } from "./module/store.ts";
 import { initBackup } from "./module/backup.ts";
 import { initAppLock } from "./module/appLock.ts";
 import { initTray } from "./module/tray.ts";
@@ -99,6 +99,18 @@ function yieldToEventLoop(): Promise<void> {
 }
 
 /**
+ * 排版工作台 SQLite 目录：与主库 db.sqlite 同级
+ *
+ * 与 newSql / backup 的 getCachePath 保持同一规则：
+ * `electron-store` 的 `fileCachePath` 优先，缺省回退用户文档目录。
+ *
+ * @returns {string} 目录绝对路径
+ */
+function getBibliotypeDbDir(): string {
+  return (store.get("fileCachePath") || app.getPath("documents")) as string;
+}
+
+/**
  * 非关键模块初始化：延迟到首屏之后分批执行（P1 启动优化）。
  * 这些模块仅注册 IPC / 启动可选引擎，不阻塞首屏；每个之间让出事件循环，
  * 使主窗口启动后即可交互，避免原先 ~5s 的主线程冻结。
@@ -120,7 +132,15 @@ async function runDeferredInits(): Promise<void> {
     ['resume', initResume],
     ['bibliotype', initBibliotype],
     // 排版工作台（融合路由页）SQLite 执行器：注册 bibliotype:sql-* 通道
-    ['bibliotypeStore', initBibliotypeStore],
+    // 库文件与主库 db.sqlite 同目录（fileCachePath / 文档目录），文件名加 jianli-app- 前缀
+    [
+      'bibliotypeStore',
+      () =>
+        initBibliotypeStore({
+          dir: getBibliotypeDbDir(),
+          fileName: 'jianli-app-bibliotype.db',
+        }),
+    ],
     ['qrCode', initQrCode],
     ['sync', initSync],
     ['transfer', initTransfer],
