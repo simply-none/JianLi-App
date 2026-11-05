@@ -70,7 +70,7 @@ const currentLayout = ref('default')
 
 // 工资设置：小窗是独立渲染进程，配置从基础表读取并由跨窗口广播刷新
 const salarySetting = ref<SalarySetting>({ ...DEFAULT_SALARY_SETTING })
-const salaryText = ref('0.000')
+const salaryText = ref('0.0000')
 // 仅「开关开启且非翻牌布局」时才显示累积工资；翻牌布局始终显示倒计时
 const showSalary = computed(() => salarySetting.value.replaceCountdown && currentLayout.value !== 'flip')
 // 条件下发，避免未声明的 props 落到 flip 布局根节点成为 DOM 透传属性

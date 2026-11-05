@@ -120,7 +120,7 @@ export function calcTodaySalary(setting: SalarySetting, now: number): number {
   return daySalary * (elapsed / dailyWorkMs)
 }
 
-/** 纯数字 3 位小数、不加千分位分隔符与货币符号，例如 1234.567 */
+/** 纯数字 4 位小数、不加千分位分隔符与货币符号，例如 1234.5678 */
 export function formatSalary(amount: number): string {
-  return Number.isFinite(amount) && amount >= 0 ? amount.toFixed(3) : '0.000'
+  return Number.isFinite(amount) && amount >= 0 ? amount.toFixed(4) : '0.0000'
 }

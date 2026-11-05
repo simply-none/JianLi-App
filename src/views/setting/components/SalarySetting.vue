@@ -51,7 +51,7 @@
       <el-switch v-model="replaceCountdown" inline-prompt active-text="是" inactive-text="否" />
     </div>
     <div class="salary-hint salary-hint-outside">
-      开启后，番茄钟小窗口的文本布局每秒显示今日累积工资（3 位小数），翻牌布局仍显示倒计时。
+      开启后，番茄钟小窗口的文本布局每秒显示今日累积工资（4 位小数），翻牌布局仍显示倒计时。
     </div>
   </div>
 </template>
