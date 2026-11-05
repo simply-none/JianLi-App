@@ -22,14 +22,16 @@ import {
 import { type BookDocument } from '@bibliotype/core';
 import {
   computeMetricsSignature,
-  resolveBottomSlack,
+  isVerticalMode,
   resolvePageCrossSize,
-  resolvePageMainSize,
+  resolvePaginationGeometry,
+  resolveVerticalMeasureContext,
   type BlockAxis,
   type LayoutOptions,
 } from '@bibliotype/layout';
+import type { MeasuredVerticalGeometry } from '@bibliotype/vue';
 import { DEFAULT_MEASURE_CONTEXT, Reader, type BlockMeasureContext } from '@bibliotype/reader';
-import { measurePagination, useDocumentStats } from '@bibliotype/vue';
+import { applyPageBoundaries, measurePagination, useDocumentStats } from '@bibliotype/vue';
 import { lunyuDocument } from '../data/lunyu.js';
 import type { StyleSettingsApi } from './use-style-settings.js';
 import type { ThemeKey } from './use-app-themes.js';
@@ -73,13 +75,45 @@ export function useReaderSession(deps: ReaderSessionDeps) {
   /**
    * 估算上下文（与字号 / 行距 / 开本联动）
    *
-   * 每行字数按页面交叉轴（横排取内容宽 / 直排取内容高）与字号折算，
-   * 0.95 为 CJK 字宽近似因子；行尺寸（主轴每行）= 字号 × 行距。
+   * 横排：每行字数按页面交叉轴（内容宽）与字号折算，0.95 为 CJK 字宽近似
+   * 因子，行尺寸 = 字号 × 行距。
+   *
+   * 直排：走**字位网格**口径（resolveVerticalMeasureContext）——一「行」就是
+   * 一个字位，`lineSize` 是字位宽（列距 ÷ 每列字数）、`blockSpacing` 为 0、
+   * `columnPitch` 为列距。曾把横排口径（每行 ~52 字 × 行高 30）喂直排：一列
+   * 被当成一行，页容量被压成 (列数 × 单字高)，页内只装十几块 ≈ 二百余字，
+   * 用户可见「每页大片空白 + 段落中途截断」。
+   *
    * 交叉轴走 `resolvePageCrossSize`：解析 page-margin 令牌、扣掉版框边框，
    * 直排下还扣页眉 / 页脚占位（吃的是每列行长，不是列数）。
    */
   function typographyMeasure(): Partial<BlockMeasureContext> {
-    const cross = resolvePageCrossSize(effectiveLayout.value, tokens.value);
+    const layout = effectiveLayout.value;
+    if (isVerticalMode(layout.writingMode)) {
+      /* 直排优先用**复刻页框实测几何**（measuredGeometry，remeasure 产出）：
+       * 浏览器对 double 边框 used width 的收敛让令牌折算（resolveVerticalMeasure
+       * Context）与真实页差 1 字/列——量尺按名义值装箱、页面按实测值换列，
+       * 每页末列系统性留白约 1/3 列。实测口径与量尺 / 渲染三方同尺。 */
+      const g = measuredGeometry.value;
+      if (g !== undefined) {
+        return {
+          charsPerLine: 1,
+          lineSize: g.lineSize,
+          blockSpacing: 0,
+          columnPitch: g.columnPitch,
+          charsPerColumn: g.charsPerColumn,
+          charPitch: g.charPitch,
+        };
+      }
+      const slot = resolveVerticalMeasureContext(layout, tokens.value);
+      return {
+        charsPerLine: slot.charsPerLine,
+        lineSize: slot.lineSize,
+        blockSpacing: slot.blockSpacing,
+        columnPitch: slot.columnPitch,
+      };
+    }
+    const cross = resolvePageCrossSize(layout, tokens.value);
     return {
       charsPerLine: Math.max(1, Math.round((cross / fontSizeNum.value) * 0.95)),
       lineSize: Math.round(fontSizeNum.value * lineHeightNum.value),
@@ -92,19 +126,28 @@ export function useReaderSession(deps: ReaderSessionDeps) {
     ...typographyMeasure(),
   }));
 
-  /** 每页可用主轴尺寸（预览与编辑共用同一口径，保证分页归属一致） */
-  const pageMainSize = computed(() =>
-    resolvePageMainSize(effectiveLayout.value, tokens.value),
+  /**
+   * 分页几何（预览与编辑共用同一口径，保证分页归属一致）：
+   * 主轴按行网格取整（容量恒为整行数，页底留白全书恒定，不再随机差半行）、
+   * 溢出余量承接注音等高于步进的行盒、末行最深到页码字形上方 3px。
+   */
+  const paginationGeometry = computed(() =>
+    resolvePaginationGeometry(effectiveLayout.value, tokens.value),
+  );
+  /**
+   * 直排实测几何（复刻页框产出，remeasure 刷新；横排恒 undefined）
+   *
+   * 直排的 pageMainSize 优先取实测值（页框内容宽 ÷ 列距取整），避免令牌
+   * 名义边框与浏览器 used width 的差值在「页宽恰在整列边界附近」时多算
+   *或少算一列。
+   */
+  const measuredGeometry = shallowRef<MeasuredVerticalGeometry | undefined>(undefined);
+  const pageMainSize = computed(
+    () => measuredGeometry.value?.pageMainSize ?? paginationGeometry.value.pageMainSize,
   );
 
-  /**
-   * 页底溢出（px）：末行允许伸入下边距的深度（按「不压页码带」截断）
-   *
-   * 预览 / 编辑画布 / PDF 导出共用本值，三端逐页归属才能一致。
-   */
-  const bottomSlack = computed(() =>
-    resolveBottomSlack(effectiveLayout.value, tokens.value, typographyMeasure().lineSize ?? 30),
-  );
+  /** 页底溢出（px）= 原始容量 − 行网格容量（见 resolvePaginationGeometry） */
+  const bottomSlack = computed(() => paginationGeometry.value.bottomSlack);
 
   /**
    * DOM 实测块尺寸（块 id → 主轴尺寸 px）与每行起始字符偏移（块 id → number[]）
@@ -119,6 +162,8 @@ export function useReaderSession(deps: ReaderSessionDeps) {
   /** 逐行行盒尺寸（注音行不等高时按行判页；与 lineSizes 同源实测） */
   const blockLineMainSizes = shallowRef<ReadonlyMap<string, number[]>>(new Map());
   const blockBodySizes = shallowRef<ReadonlyMap<string, number>>(new Map());
+  /** 块 id → 行数（直排为字位数；横排为空表，行边界由 lineOffsets 承载） */
+  const blockLineCounts = shallowRef<ReadonlyMap<string, number>>(new Map());
   /** 量尺解析出的排文主轴（直排 column），透传给 Reader 的块 axis 标注 */
   const blockAxis = shallowRef<BlockAxis>('row');
 
@@ -133,8 +178,15 @@ export function useReaderSession(deps: ReaderSessionDeps) {
 
   /** 创建已载入文档的 Reader（loadDocument 触发全链路分页，按当前排版估算） */
   function createReader(layout: LayoutOptions, document: BookDocument = lunyuDocument): Reader {
+    /* 实测几何随 Reader 重建失效：旧主题的复刻页框几何对新主题必然错尺，
+     * 置空后回退令牌折算（与旧版行为一致），随后的 remeasure 立即以新主题
+     * 实测值刷新。 */
+    measuredGeometry.value = undefined;
     const r = new Reader({
       layout,
+      /* 令牌透传：Reader 在直排下自行按「布局 + 令牌」推导字位口径（换主题 /
+       * 漏传 measure 的宿主不会被横排量尺带偏），推导结果必须与主题同源 */
+      tokens: tokens.value,
       measure: typographyMeasure(),
       pageMainSize: pageMainSize.value,
       bottomSlack: bottomSlack.value,
@@ -142,6 +194,7 @@ export function useReaderSession(deps: ReaderSessionDeps) {
       lineOffsets: blockLineOffsets.value,
       lineSizes: blockLineSizes.value,
       lineMainSizes: blockLineMainSizes.value,
+      lineCounts: blockLineCounts.value,
       bodySizes: blockBodySizes.value,
       axis: blockAxis.value,
     });
@@ -151,6 +204,11 @@ export function useReaderSession(deps: ReaderSessionDeps) {
   }
 
   const reader = shallowRef<Reader>(createReader(effectiveLayout.value));
+
+  /* 开发期诊断钩子：控制台可读取 Reader 实例（检查分页 items / 量尺口径） */
+  if (import.meta.env.DEV) {
+    (window as unknown as Record<string, unknown>)['__btReader'] = reader;
+  }
 
   /**
    * 书籍版本号（文档 / 元数据变更计数）
@@ -170,31 +228,113 @@ export function useReaderSession(deps: ReaderSessionDeps) {
   /** 重测当前 Reader 文档的块尺寸 / 行边界 / 真实行高并重排预览（DOM 实测，需已挂载） */
   function remeasure(): void {
     const doc = reader.value.document ?? lunyuDocument;
-    const { sizes, lineOffsets, lineSizes, lineMainSizes, bodySizes, axis } = measurePagination({
-      doc,
-      options: effectiveLayout.value,
-      tokens: tokens.value,
-      fontToken: activeFontToken.value,
-      measure: typographyMeasure(),
-    });
+    const { sizes, lineOffsets, lineSizes, lineMainSizes, lineCounts, bodySizes, axis, geometry } =
+      measurePagination({
+        doc,
+        options: effectiveLayout.value,
+        tokens: tokens.value,
+        fontToken: activeFontToken.value,
+        /* 功能样式与渲染同源：度量签名含 features（会触发本函数），量尺也必须
+         * 应用同一份 features——07ad411 只接了编辑态，阅读态漏传导致改行高 /
+         * 段距类功能样式时分页归属与渲染错尺 */
+        features: deps.features.value,
+        measure: typographyMeasure(),
+      });
+    /* 直排实测几何随量尺刷新（复刻页框的每列字数 / 页主轴容量）；横排为
+     * undefined，pageMainSize 回退令牌折算（paginationGeometry）。 */
+    measuredGeometry.value = geometry;
     blockSizes.value = sizes;
     blockLineOffsets.value = lineOffsets;
     blockLineSizes.value = lineSizes;
     blockLineMainSizes.value = lineMainSizes;
+    blockLineCounts.value = lineCounts;
     blockBodySizes.value = bodySizes;
     blockAxis.value = axis;
+    const vertical = isVerticalMode(effectiveLayout.value.writingMode);
     reader.value.repaginate({
       layout: effectiveLayout.value,
       blockSizes: sizes,
       lineOffsets,
       lineSizes,
       lineMainSizes,
+      lineCounts,
       bodySizes,
       axis,
       measure: typographyMeasure(),
-      pageMainSize: pageMainSize.value,
+      pageMainSize: vertical
+        ? (geometry?.pageMainSize ?? paginationGeometry.value.pageMainSize)
+        : paginationGeometry.value.pageMainSize,
       bottomSlack: bottomSlack.value,
     });
+    /*
+     * 第二遍（直排页界精测）：连排流的换列断点受禁则影响，断点落点随内容
+     * 起始相位变化——第一遍的全书连排相位与真实页不同，页末累计 ±2~3 字位
+     * 漂移（溢出的字落进边距）。把当前分页的逐页片段交回量尺，按**页复刻
+     * 盒**渲染（片段在盒内的换列相位与真实页一致），从盒内直接读出每页的
+     * 真实页界字符写进偏移表——Reader 的跨页切片与页盒渲染逐字符一致，
+     * 漂移内容自然归还下一页。分页归属保持第一遍（不重排、无相位再掷），
+     * 迭代 2 轮至偏移表稳定（页界残差每轮缩小，收敛到亚字位）。
+     * 含分截页 / 页底注页不走精测（页盒形态不同），保持第一遍结果。
+     */
+    if (vertical && sizes.size > 0) {
+      const basePaginate = (lineOffsets: ReadonlyMap<string, number[]>) =>
+        reader.value.repaginate({
+          layout: effectiveLayout.value,
+          blockSizes: sizes,
+          lineOffsets,
+          lineSizes,
+          lineMainSizes,
+          lineCounts,
+          bodySizes,
+          axis,
+          measure: typographyMeasure(),
+          pageMainSize: vertical
+            ? (geometry?.pageMainSize ?? paginationGeometry.value.pageMainSize)
+            : paginationGeometry.value.pageMainSize,
+          bottomSlack: bottomSlack.value,
+        });
+      const pages = reader.value.pagination;
+      const hasBandsOrNotes = pages.some(
+        (page) => page.bands !== undefined || (page.notes !== undefined && page.notes.length > 0),
+      );
+      if (!hasBandsOrNotes) {
+        let currentOffsets = lineOffsets;
+        for (let iter = 0; iter < 3; iter += 1) {
+          basePaginate(currentOffsets);
+          const curPages = reader.value.pagination;
+          const pageFragments = curPages.map((page) => {
+            const frags = reader.value.getPageFragments(page.index);
+            return page.items
+              .map((it, i) => ({ blockId: it.block.id, fromLine: it.fromLine, node: frags[i] }))
+              .filter((frag) => frag.node !== undefined);
+          });
+          const refined = measurePagination({
+            doc,
+            options: effectiveLayout.value,
+            tokens: tokens.value,
+            fontToken: activeFontToken.value,
+            features: deps.features.value,
+            measure: typographyMeasure(),
+            pageFragments,
+          });
+          const boundaries = refined.pageBoundaries;
+          if (boundaries === undefined || boundaries.size === 0) break;
+          const nextOffsets = applyPageBoundaries(currentOffsets, boundaries);
+          /* 收敛检测：偏移表与上一轮一致即停 */
+          let changed = false;
+          for (const [id, offs] of nextOffsets) {
+            const prev = currentOffsets.get(id);
+            if (prev === undefined || prev.length !== offs.length || offs.some((v, k) => prev[k] !== v)) {
+              changed = true;
+              break;
+            }
+          }
+          currentOffsets = nextOffsets;
+          if (!changed) break;
+        }
+        basePaginate(currentOffsets);
+      }
+    }
   }
 
   /** 去抖重测（等 DOM / 布局稳定，避免拖动字号 / 开本时频繁量尺） */
@@ -293,6 +433,7 @@ export function useReaderSession(deps: ReaderSessionDeps) {
     blockLineOffsets,
     blockLineSizes,
     blockLineMainSizes,
+    blockLineCounts,
     blockBodySizes,
     blockAxis,
     remeasure,

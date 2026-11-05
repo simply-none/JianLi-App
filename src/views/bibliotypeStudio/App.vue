@@ -38,6 +38,7 @@
  * 传递依赖（依赖注入），不互相 import 全局单例。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
+import type { BookDocument } from '@bibliotype/core';
 import { type OutlineItem } from '@bibliotype/reader';
 import {
   BtBookView,
@@ -68,10 +69,11 @@ import { useTocPrefs } from './composables/use-toc-prefs.js';
 import { installPerfProbe, type PerfProbe } from './composables/use-perf-probe.js';
 import { lunyuDocument } from './data/lunyu.js';
 import { UI_SKINS } from './ui-skin.js';
-import { useAppThemes } from './composables/use-app-themes.js';
+import { useAppThemes, type ThemeKey } from './composables/use-app-themes.js';
 import { useAppSkin } from './composables/use-app-skin.js';
 import { useMobileShell } from './composables/use-mobile-shell.js';
 import { useStageSize } from './composables/use-stage-size.js';
+import { useMobileZoomGuard } from './composables/use-mobile-zoom-guard.js';
 import { useLayoutTokens } from './composables/use-layout-tokens.js';
 import {
   DEFAULT_PDF_EXPORT_MODE,
@@ -136,6 +138,16 @@ function persistSnapshotLate(): void {
 
 /* 舞台实测可用尺寸（开本自适应与编辑画布「适应」的共同量源） */
 const { stageEl, stageSize } = useStageSize();
+
+/*
+ * 触屏缩放守卫：预览区（舞台）以外禁止双指放大。守卫本身只判命中区域，
+ * 监听注册在挂载钩子里（`preventDefault` 需要非 passive）。
+ */
+const { onTouchStart: onZoomTouchStart, onTouchMove: onZoomTouchMove, onGestureStart: onZoomGestureStart } =
+  useMobileZoomGuard({
+    enabled: computed(() => mobileShell.value || breakpoint.coarsePointer.value),
+    stage: stageEl,
+  });
 
 /* 版式补丁与令牌层（样式作用域 / effectiveLayout / tokens / 面板视图） */
 const layout = useLayoutTokens({
@@ -208,6 +220,17 @@ snapshotPersistBound = persistSettingsSnapshot;
  * 默认、横竖排随之归位，整本观感回到初始化。改用 watch 全量兜底，任何路径改了偏好
  * 都即时写回 localStorage，无需调用方逐个补 `persistSettingsSnapshot()`。
  */
+
+/**
+ * 顶栏 / 更多面板的主题切换入口：先清空上一主题残留的版式设置（令牌补丁与
+ * 功能样式，见 useStyleSettings.resetForThemeSwitch），再走主题切换流程——
+ * 版式度量令牌（字号 / 行高 / 字距 / 缩进 / 字体族）与书写方向强耦合，横排调
+ * 的值残留到直排 / 仿真会破坏字位网格与界行对齐。
+ */
+function onSwitchTheme(key: ThemeKey): void {
+  styleApi.resetForThemeSwitch();
+  switchTheme(key);
+}
 watch(
   [
     themeKey,
@@ -436,6 +459,18 @@ function onTocSelect(item: OutlineItem): void {
   if (mobileAsideOpen.value) mobileAsideOpen.value = false;
 }
 
+/**
+ * 导入完成：载入新书后**强制重挂阅读视图**（readerEpoch 自增 → :key 变化）。
+ *
+ * 新文档 = 新阅读会话：BtBookView 的翻页态 / 片段缓存 / 页转场快照都属旧书，
+ * 曾只换 Reader 实例不重挂，组件内部残留的旧书渲染状态盖过新文档（阅读区
+ * 停在旧书封面、页码停在旧会话）——重挂是唯一保证全量重置的收口。
+ */
+async function onImportedRemount(doc: BookDocument): Promise<void> {
+  await onImported(doc);
+  readerEpoch.value += 1;
+}
+
 
 /** 启动恢复：设置快照 + 草稿内容回灌并刷新书本 + 回跳上次阅读页；就绪后置 booted */
 async function bootstrap(): Promise<void> {
@@ -480,6 +515,10 @@ onMounted(async () => {
   window.addEventListener('pageshow', onPageShow);
   window.addEventListener('blur', onWindowBlur);
   document.addEventListener('visibilitychange', onVisibilityChange);
+  // 缩放守卫：非 passive 才允许 preventDefault（面板 / 浮层里的双指放大一律拦下）
+  document.addEventListener('touchstart', onZoomTouchStart, { passive: false });
+  document.addEventListener('touchmove', onZoomTouchMove, { passive: false });
+  document.addEventListener('gesturestart', onZoomGestureStart, { passive: false });
   // 开发期性能探针：控制台用 __btPerf.report() 看「重排 vs 落盘」耗时分布
   if (import.meta.env.DEV) perfProbe = installPerfProbe();
   // 恢复上次会话内容，据此确定本书 id（草稿若是导入的书，沿用其设置作用域，避免混用）
@@ -505,6 +544,9 @@ onBeforeUnmount(() => {
   window.removeEventListener('pageshow', onPageShow);
   window.removeEventListener('blur', onWindowBlur);
   document.removeEventListener('visibilitychange', onVisibilityChange);
+  document.removeEventListener('touchstart', onZoomTouchStart);
+  document.removeEventListener('touchmove', onZoomTouchMove);
+  document.removeEventListener('gesturestart', onZoomGestureStart);
   clearRemeasureTimer();
   perfProbe?.stop();
   perfProbe = null;
@@ -547,7 +589,7 @@ let perfProbe: PerfProbe | null = null;
       :pdf-exporting="pdfExporting"
       :pdf-progress="pdfProgress"
       :compare-open="compareOpen"
-      :switch-theme="switchTheme"
+      :switch-theme="onSwitchTheme"
       :toggle-edit-mode="toggleEditMode"
       :toggle-tab="toggleTab"
       :on-export-epub="onExportEpub"
@@ -586,7 +628,7 @@ let perfProbe: PerfProbe | null = null;
           :expanded-keys="tocExpandedKeys"
           :suggestions-api="suggestionApi"
           @close="activeTab = null"
-          @imported="onImported"
+          @imported="onImportedRemount"
           @update:expanded-keys="setTocExpandedKeys"
           @select="onTocSelect"
           @accept="onAcceptSuggestions"
@@ -788,7 +830,7 @@ let perfProbe: PerfProbe | null = null;
         :expanded-keys="tocExpandedKeys"
         :suggestions-api="suggestionApi"
         @close="mobileAsideOpen = false"
-        @imported="onImported"
+        @imported="onImportedRemount"
         @update:expanded-keys="setTocExpandedKeys"
         @select="onTocSelect"
         @accept="onAcceptSuggestions"
@@ -831,7 +873,7 @@ let perfProbe: PerfProbe | null = null;
       :open-mobile-tab="openMobileTab"
       :toggle-edit-mode="toggleEditMode"
       :on-mobile-action="onMobileAction"
-      :switch-theme="switchTheme"
+      :switch-theme="onSwitchTheme"
       :set-ui-skin="setUiSkin"
       :on-export-epub="onExportEpub"
       :on-export-pdf="onExportPdf"
