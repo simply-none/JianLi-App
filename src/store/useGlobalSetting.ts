@@ -2,6 +2,7 @@ import { computed, onMounted, ref, toRaw, watchEffect } from "vue";
 import type { Ref } from "vue";
 import { defineStore, storeToRefs } from "pinia";
 import { basicInfoTable, getStore, send, sendSync, setPomodoroStatus, setStoreAsync } from "../utils/common";
+import { DEFAULT_SALARY_SETTING, SALARY_STORE_KEY, normalizeSalarySetting, type SalarySetting } from "@/utils/salary";
 import moment from "moment";
 import usePomodoroDisplay from "@/store/usePomodoroDisplay";
 import useTipsRuntime from "@/store/useTipsRuntime";
@@ -160,6 +161,17 @@ export default defineStore("global-setting", () => {
     isStartup.value = value;
     setStoreAsync("isStartup", value);
     send("set-startup", value);
+  }
+
+  // 工资设置：整体对象存于基础表，避免标量默认值遇 0 / false 被回退（见 utils/store.ts）
+  const salarySetting = ref<SalarySetting>({ ...DEFAULT_SALARY_SETTING });
+  const salarySettingC = computed(() => salarySetting.value);
+
+  /** 保存工资配置：归一化后写内存并异步落库；watchEffect 负责广播到其它窗口 */
+  function setSalarySetting(value: SalarySetting) {
+    const next = normalizeSalarySetting(value);
+    salarySetting.value = next;
+    setStoreAsync(SALARY_STORE_KEY, next);
   }
 
   // 侧边栏 / 顶部栏 可见性
@@ -462,6 +474,12 @@ export default defineStore("global-setting", () => {
         default: originHomeModeOps,
         map: homeModeOps,
       },
+      {
+        // 工资设置为对象字段：缺失的顶层 key 由 initPiniaStatus 自动补默认值并写回基础表
+        field: SALARY_STORE_KEY,
+        default: { ...DEFAULT_SALARY_SETTING },
+        map: salarySetting,
+      },
     ];
 
     // 所有的变量集合
@@ -524,6 +542,8 @@ export default defineStore("global-setting", () => {
       workTimeGapUnit: toRaw(workTimeGapUnitC.value),
       restTimeGap: toRaw(restTimeGapC.value),
       restTimeGapUnit: toRaw(restTimeGapUnitC.value),
+      // 工资设置：小窗口是独立渲染进程，改动后由主进程原样转发给其它窗口
+      salarySetting: toRaw(salarySetting.value),
     }) 
   })
 
@@ -557,6 +577,7 @@ export default defineStore("global-setting", () => {
     setHomeMode,
     setHomeModeOps,
     alignHomeModeKeys,
+    setSalarySetting,
     // getters
     curStatusC,
     isIdleNow,
@@ -572,6 +593,7 @@ export default defineStore("global-setting", () => {
     globalFontOpsC,
     homeModeC,
     homeModeOpsC,
+    salarySettingC,
     // 其他
     $reset,
   };

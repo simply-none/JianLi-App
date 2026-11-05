@@ -169,6 +169,9 @@
           <CacheSet />
         </div>
 
+        <!-- 工资设置 -->
+        <SalarySetting />
+
         <div class="section">
           <h2 class="section-title">
             <LucideIcon name="LockKeyhole" />
@@ -289,6 +292,7 @@ import { timeUnit } from '@/utils/time';
 import confirmDialog from '@/utils/confirmDialog';
 import CacheSet from '@/views/setting/cacheSet.vue';
 import AppLockSetting from '@/views/setting/components/AppLockSetting.vue';
+import SalarySetting from '@/views/setting/components/SalarySetting.vue';
 
 const { clearStore } = useClearStore();
 const { forceWorkWithTimes, forceToState } = useTipsActions();

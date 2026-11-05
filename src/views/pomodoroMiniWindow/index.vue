@@ -8,6 +8,7 @@
     <div class="content-area" @dblclick="cycleLayout">
       <component
         :is="currentLayoutComponent"
+        v-bind="salaryProps"
         :status="currentStatus"
         :countdown="nextDiffTime"
         :progress="progressPercentValue"
@@ -34,6 +35,14 @@ import useNewReminder from '@/store/useNewReminder';
 import { isInIdlePeriod } from '@/utils/idleTime';
 import { setupTipsBridge } from '@/hooks/useTipsBridge';
 import { fetchAllTodos, saveTodo, normalize } from '@/views/todoList/api/todoApi';
+import {
+  DEFAULT_SALARY_SETTING,
+  SALARY_STORE_KEY,
+  calcTodaySalary,
+  formatSalary,
+  normalizeSalarySetting,
+  type SalarySetting,
+} from '@/utils/salary';
 
 // 复用与主窗口一致的番茄钟运行时 store（时间线完全由主进程 stateful 引擎下发，杜绝旧锚点漂移）
 const runtime = useTipsRuntime()
@@ -58,6 +67,14 @@ const nextDiffTime = ref('00:00:00')
 const sysData = ref<any>({})
 const progressPercentValue = ref(0)
 const currentLayout = ref('default')
+
+// 工资设置：小窗是独立渲染进程，配置从基础表读取并由跨窗口广播刷新
+const salarySetting = ref<SalarySetting>({ ...DEFAULT_SALARY_SETTING })
+const salaryText = ref('0.000')
+// 仅「开关开启且非翻牌布局」时才显示累积工资；翻牌布局始终显示倒计时
+const showSalary = computed(() => salarySetting.value.replaceCountdown && currentLayout.value !== 'flip')
+// 条件下发，避免未声明的 props 落到 flip 布局根节点成为 DOM 透传属性
+const salaryProps = computed(() => showSalary.value ? { salaryText: salaryText.value, showSalary: true } : {})
 
 const themes = [
   'coral', 'mint', 'sky', 'lavender', 'sakura',
@@ -153,6 +170,23 @@ const loadConfig = () => {
   }
 }
 
+// 冷启动兜底：从基础表读一次工资配置，避免只靠广播造成首帧竞态
+function loadSalarySetting() {
+  try {
+    const raw = window.ipcRenderer.sendSync('get-store', SALARY_STORE_KEY)
+    salarySetting.value = normalizeSalarySetting(raw)
+  } catch (e) {
+    console.error('[pomodoro] 读取工资设置失败:', e)
+    salarySetting.value = { ...DEFAULT_SALARY_SETTING }
+  }
+  updateSalaryText(Date.now())
+}
+
+/** 按当前时间重算今日累积工资字符串；纯函数无累计状态，跨天自动归零、下班自动封顶 */
+function updateSalaryText(now: number) {
+  salaryText.value = formatSalary(calcTodaySalary(salarySetting.value, now))
+}
+
 // 番茄钟运行时状态由 useTipsBridge 统一监听主进程下发的 tips-state-change 写入
 // useTipsRuntime store（与主窗口 home 完全一致的逻辑），本窗口只消费 store，不再自行监听。
 
@@ -167,6 +201,11 @@ function onPomodoroStateSync(_e: any, arg: any) {
 window.ipcRenderer.on('sync-data-to-other-window', (event: any, arg: any) => {
   if (Object.prototype.toString.call(arg) === '[object Object]') {
     Object.assign(sysData.value, arg || {})
+    // 设置页改动工资配置后立即刷新金额首帧，不等下一次秒级 tick
+    if (arg.salarySetting) {
+      salarySetting.value = normalizeSalarySetting(arg.salarySetting)
+      updateSalaryText(Date.now())
+    }
     sysData.value.globalFont && document.documentElement.style.setProperty('--jianli-global-font', sysData.value.globalFont);
     sysData.value.globalFontEN && document.documentElement.style.setProperty('--jianli-global-font-EN', sysData.value.globalFontEN);
 
@@ -190,6 +229,8 @@ function countDown() {
 
   timer = setInterval(() => {
     nowRef.value = Date.now();
+    // 工资重算必须放在下面的提前 return 之前：空闲中 / 番茄钟关闭时金额也要每秒刷新
+    updateSalaryText(nowRef.value);
     const nextTimeTs = runtime.nextStateTime;
     // 序列已结束（nextTime 为 null，如停止态/非序列永久态）：显示等待，等主进程下发新状态
     // 空闲中（免打扰时段）：显示「空闲中」，不跑倒计时
@@ -229,6 +270,8 @@ const disableMouseClickThroughFn = () => {
 
 onMounted(() => {
   loadConfig()
+  // 读取工资配置并立即算出首帧金额
+  loadSalarySetting()
   // 拉取提醒表，确保 currentEnabled 能读到 pomodoro 的 enabled 开关
   reminderStore.load()
   // 接入番茄钟桥接：注册全局监听主进程下发的权威状态事件，并主动 request-tips-state

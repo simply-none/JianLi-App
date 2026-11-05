@@ -9,7 +9,7 @@
       <div class="circle-wrapper">
         <div class="circle-bg"></div>
         <div class="circle-progress"></div>
-        <div class="countdown-value">{{ countdown }}</div>
+        <div class="countdown-value">{{ showSalary ? salaryText : countdown }}</div>
       </div>
     </div>
 
@@ -22,6 +22,7 @@
 </template>
 
 <script setup lang="ts">
+// 累积工资显示：showSalary 为真时展示 salaryText，否则仍展示倒计时
 withDefaults(defineProps<{
   status: string
   countdown: string
@@ -29,8 +30,12 @@ withDefaults(defineProps<{
   statusLabel: string
   statusSubtitle: string
   enabled: boolean
+  salaryText?: string
+  showSalary?: boolean
 }>(), {
   enabled: true,
+  salaryText: '',
+  showSalary: false,
 })
 
 defineEmits<{
