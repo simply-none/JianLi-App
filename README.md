@@ -17,6 +17,9 @@ npm install
 > ⚠️ 本项目使用 **npm** 管理依赖，`package-lock.json` 已纳入版本控制，请勿删除或忽略。
 > 如需添加依赖，使用 `npm install <pkg>`；升级全部依赖用 `npm update`。
 
+> ⚠️ 首次 clone 后，`npm install` 之前还需先备好 bibliotype 依赖包（`vendor/` 不入库，
+> 缺了会报找不到 `file:` 目标），见下文「排版工作台（bibliotype）依赖同步」。
+
 ### 安装失败排查（国内网络）
 
 > **关于 npm 警告**：如果看到 `npm warn Unknown project config "electron_mirror"` 之类的提示，
@@ -166,6 +169,79 @@ set ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-buil
 npm run build
 ```
 
+## 排版工作台（bibliotype）依赖同步
+
+「排版工作台」路由页（`/bibliotypeStudio`）是 bibliotype 仓库（默认 `..\..\note_npm`）demo 源码的
+**源码快照**，它依赖的 `@bibliotype/*` 包以本地 tarball 形式安装在 `vendor/bibliotype/`
+（`vendor/*` 已 gitignore，**不入库**）。因此换机器、新 clone、或清理过 `vendor` 之后，
+只跑 `npm install` 会找不到 `file:` 目标，必须先打包依赖。
+
+### 常用命令
+
+```shell
+npm run sync:bibliotype                        # 只复制 demo 源码（上游没动 packages 时够用）
+npm run sync:bibliotype -- --pack              # 上游构建 + 打包 17 个依赖包 + 重装 + 复制源码
+npm run sync:bibliotype -- --pack --no-build   # 复用上游已有 dist，跳过 turbo 构建
+npm run typecheck:studio                       # 单独检查快照类型
+npm run check:bibliotype                       # 手动执行构建前校验
+```
+
+### 何时用哪一档
+
+| 上游改动 | 用哪条命令 |
+| --- | --- |
+| 只改 demo 的 `.vue` / 业务代码 | `npm run sync:bibliotype` |
+| 改了 `packages/**` 的导出、函数签名、新增子路径 | `npm run sync:bibliotype -- --pack` |
+| 首次 clone / 清过 `vendor` / 换了机器 | `npm run sync:bibliotype -- --pack` |
+
+只复制源码而依赖包没重打时，宿主里 `@bibliotype/*` 的 `.d.ts` 还是旧的，构建阶段会冒出一堆
+「类型不匹配 / 没有导出成员」的报错 —— 这类报错**几乎都是没跑 `--pack`**，不是宿主代码坏了。
+
+### 构建前校验
+
+`npm run build` 的第一步就是 `npm run check:bibliotype`：拿
+`src/views/bibliotypeStudio/.sync-manifest.json`（同步时生成，已 gitignore）记录的上游 commit，
+与 `note_npm` 当前 HEAD 及 `packages` / `apps/demo/src` 的脏状态比对，不一致直接提示：
+
+```text
+[check:bibliotype] 宿主里的 bibliotype 源码快照 / 依赖包类型已落后于上游…
+[check:bibliotype] 请先执行：npm run sync:bibliotype -- --pack
+```
+
+并中止构建。找不到上游仓库（只 clone 了本仓库）或还没有同步清单时只警告、不阻塞。
+确实需要跳过时：
+
+```shell
+set BIBLIOTYPE_SKIP_CHECK=1
+npm run build
+```
+
+### 类型检查边界
+
+`src/views/bibliotypeStudio` 已从主 `tsconfig.json` 的 `include` 中排除（它是第三方快照，类型由
+上游和它自己的依赖负责），所以宿主 `npm run typecheck` 不检查它；要验证快照本身用
+`npm run typecheck:studio`（基于 `tsconfig.studio.json`）。
+
+### 目录位置可覆盖
+
+| 环境变量 | 缺省值 | 说明 |
+| --- | --- | --- |
+| `BIBLIOTYPE_REPO` | 相邻目录 `..\..\note_npm` | bibliotype 仓库根 |
+| `BIBLIOTYPE_STUDIO_DIR` | `src/views/bibliotypeStudio` | 融合路由页目标目录 |
+
+```shell
+set BIBLIOTYPE_REPO=D:\code\bibliotype
+npm run sync:bibliotype -- --pack
+```
+
+> 目标目录是**整体重建**：不要在 `src/views/bibliotypeStudio` 里做不可回传的修改，
+> 所有改动回 demo 侧（`note_npm/apps/demo`）再做，然后同步过来。
+
+### 独立窗口那份产物
+
+`/bibliotype` 入口打开的是 demo 的**构建产物**（`electron/resources/bibliotype-demo`，同样不入库），
+更新上游后需要另外执行 `npm run copy:demo` 重新拷贝；它与融合路由页是两条独立的更新路径。
+
 ## 鸣谢
 
 - [electron-vite-vue]
@@ -175,6 +251,18 @@ npm run build
 - 2026-08-29：通用习惯打卡的定位与落地顺序。定位 = 建在已 id 泛化提醒引擎之上的「复合提醒 + 记录 + 链式动作」系统，而非孤立功能；落地顺序（最小闭环优先）：① 数据模型+引擎复用 → ② 打卡小窗+通知 → ③ 链式动作注册表+1~2 个串接 → ④ 统计面板 → ⑤ 配置化。完整方案见 `docs/habit-checkin-design.md`。
 
 ## 项目改动记录
+
+- 2026-11-09：bibliotype 依赖同步闭环 + 快照类型检查隔离
+  - `scripts/sync-bibliotype-studio.cjs` 新增 `--pack`：上游 turbo 构建 → 17 个包逐个 `pnpm pack`
+    到 `vendor/bibliotype/`（固定文件名，先临时目录再整体替换）→ 清理 `package-lock.json` 中旧记录 →
+    删 `node_modules/@bibliotype` 后 `npm install` → 复制源码；结束时写 `.sync-manifest.json`。
+  - `package.json` 的 `@bibliotype/*` 依赖改为固定 tgz 名，并补上 `@bibliotype/page-flip`
+    （`@bibliotype/vue` 依赖）与 `typography-cjk`（`layout` 依赖），否则 npm 会回退 registry 装失败。
+  - 新增 `scripts/check-bibliotype-sync.cjs`（`npm run check:bibliotype`）作为 `npm run build` 第一步：
+    快照落后于上游时 fail-fast，不再吐十几条无关 TS 报错。
+  - `src/views/bibliotypeStudio` 从主 `tsconfig.json` exclude，新增 `tsconfig.studio.json` +
+    `npm run typecheck:studio` 单独验证快照类型。
+  - 校验：`npm run check:bibliotype` / `typecheck` / `typecheck:studio` EXIT=0，`vite build` 通过。
 
 - 2026-08-30：托盘增强（`electron/main/module/tray.ts`）
   - 右键快捷菜单新增：打卡（打开 `habitMiniWindow` 打卡小窗）/ 番茄钟（打开 `pomodoro` 小窗）/ 截图（直接唤起截图选框层）/ 快速记录（打开 `quickNote` 小窗）。
