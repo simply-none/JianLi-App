@@ -19,6 +19,9 @@
     }
   },
   "include": ["src"],
+  // bibliotype 融合路由页是上游 demo 的源码快照，类型由上游仓库和它自己的依赖负责；
+  // 放在主配置里会让上游一次 API 变动直接把整个 app 的类型检查卡死（见 npm run typecheck:studio）。
+  "exclude": ["src/views/bibliotypeStudio"],
   "references": [
     { "path": "./tsconfig.node.json" }
   ]

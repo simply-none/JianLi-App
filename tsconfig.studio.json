@@ -1,0 +1,8 @@
+{
+  // bibliotype 融合路由页（上游 demo 源码快照）独立类型检查配置
+  // 主 tsconfig 明确 exclude 了该目录，避免上游 API 变动阻塞整个 app 的 npm run build；
+  // 需要验证快照自身类型时执行：npm run typecheck:studio
+  "extends": "./tsconfig.json",
+  "include": ["src/views/bibliotypeStudio", "src/vite-env.d.ts"],
+  "exclude": []
+}

@@ -102,15 +102,27 @@
 改完 demo 源码后，在本仓库执行：
 
 ```bash
-npm run sync:bibliotype
+npm run sync:bibliotype                        # 只复制源码（demo 侧没动 @bibliotype/* 包时够用）
+npm run sync:bibliotype -- --pack              # 上游 pnpm build + pack 全部依赖包，再复制源码
+npm run sync:bibliotype -- --pack --no-build   # 复用已有 dist，跳过 turbo 构建
 ```
 
-脚本 `scripts/sync-bibliotype-studio.cjs` 会整体重建 `src/views/bibliotypeStudio/`（100 个文件），
+两档模式的分界：**上游只改 demo 的 `.vue` / 业务代码 → 只复制源码；上游动了 `packages/**`
+的导出、签名或新增子路径 → 必须 `--pack`**。否则宿主 `node_modules/@bibliotype` 里的 `.d.ts`
+还是旧的，构建时会冒出一堆「类型不匹配 / 没有导出成员」的报错（2026-11 就是这么炸的）。
+
+`--pack` 的完整链路：turbo 增量 `pnpm build` → 17 个包逐个 `pnpm pack` 到
+`vendor/bibliotype/`（固定文件名）→ 删 `package-lock.json` 里旧的 @bibliotype 记录 →
+删 `node_modules/@bibliotype` 后 `npm install` → 复制源码。整轮约 1~2 分钟（命中 turbo 缓存更快）。
+
+脚本 `scripts/sync-bibliotype-studio.cjs` 会整体重建 `src/views/bibliotypeStudio/`，
 并同步主进程 `electron/main/module/bibliotype-store.ts`，复制规则同下一节的映射表：
 
 - 自动排除 `__tests__`、`main.ts`、`host/web.ts`；
 - 自动用 `host/electron.ts` 覆盖生成 `host/index.ts`；
-- 上源缺少 `App.vue` / `host/electron.ts` / `styles/base.css` / 执行器时中止（避免误删宿主目录）。
+- 上源缺少 `App.vue` / `host/electron.ts` / `styles/base.css` / 执行器时中止（避免误删宿主目录）；
+- 结束时写 `src/views/bibliotypeStudio/.sync-manifest.json`（已 gitignore）：上游 commit + 各包版本
+  与 tarball 名，供构建前校验比对。
 
 目录位置可覆盖（仓库换了位置也能用）：
 
@@ -124,6 +136,18 @@ set BIBLIOTYPE_REPO=D:\code\bibliotype && npm run sync:bibliotype
 ```
 
 > 目标目录是**整体重建**：不要在其中做不可回传的修改，所有改动回到 demo 侧再做。
+
+### 构建前校验（2026-11 新增）
+
+`npm run build` 第一步是 `npm run check:bibliotype`：拿清单里记录的上游 commit 与 `note_npm`
+当前 HEAD 比对，并检查 `packages` / `apps/demo/src` 是否有未提交改动。不一致就直接打印
+「宿主快照已落后，请先执行 npm run sync:bibliotype -- --pack」并退出，不再让你在十几条 TS
+报错里找根因。找不到上游仓库（只 clone 了宿主）或还没有清单时只警告、不阻塞；
+临时跳过：`BIBLIOTYPE_SKIP_CHECK=1 npm run build`。
+
+配套：`src/views/bibliotypeStudio` 已从主 `tsconfig.json` 的 `include` 中 `exclude`，
+宿主的 `vue-tsc --noEmit` 不再检查这份第三方快照；需要验证快照自身类型时执行
+`npm run typecheck:studio`（独立 `tsconfig.studio.json`）。
 
 ### 复制映射（`apps/demo` → 本仓库）
 
@@ -139,9 +163,17 @@ set BIBLIOTYPE_REPO=D:\code\bibliotype && npm run sync:bibliotype
 ### 依赖安装
 
 - demo 用 npm workspace 协议（`workspace:*`），本仓库无法直接装。
-- 现方案：在 note_npm 侧先 `pnpm pack` 出全部 `@bibliotype/*` 的 tarball（15 个，放
-  `vendor/bibliotype/`），本仓库 `package.json` 用 `file:vendor/bibliotype/*.tgz` 安装。
-  `@bibliotype/fonts` 发布包依赖里含未转换的 `workspace:*`，必须一并本地安装，否则
+- 现方案：`npm run sync:bibliotype -- --pack` 在 note_npm 侧 `pnpm pack` 出全部
+  `@bibliotype/*` tarball 到 `vendor/bibliotype/`（`vendor/*` 已 gitignore，不入库），
+  本仓库 `package.json` 用 `file:vendor/bibliotype/bibliotype-<包名>.tgz` 安装。
+- **固定文件名，不带版本号**：bibliotype 用日期版本（YY.M.D-rc.N），带版本号的 tgz 会让
+  `package-lock.json` 的 integrity 把内容钉死在旧包上，且每次重打包都要改 17 行 `file:` 依赖。
+- 必须 vendor 的 17 个包（含传递依赖）：adapter-indexeddb / adapter-sqlite / annotation /
+  classical / core / editor / exporter-epub / exporter-pdf / fonts / import / import-docx /
+  import-epub / layout / page-flip / reader / typography-cjk / vue。
+  漏掉 `page-flip`（`@bibliotype/vue` 依赖）或 `typography-cjk`（`layout` 依赖）会让 npm
+  回退去 registry 找包，直接装失败。
+- `@bibliotype/fonts` 发布包依赖里含未转换的 `workspace:*`，必须一并本地安装，否则
   npm 报 `EUNSUPPORTEDPROTOCOL`。
 - `tsconfig.json` 的 `moduleResolution` 必须为 `Bundler`（`Node` 不认
   `@bibliotype/classical/editor` 这类 exports 子路径）。
@@ -245,7 +277,12 @@ demo 的 4 个全局 CSS 会污染宿主主窗口，故不全局引入：
 - ★ demo 侧访问 `window.ipcRenderer` 一律用局部接口 + `as unknown as` 断言，**不要在源码
   里 `declare global`**（会污染宿主类型，同一坑第 2 次出现）。
 - ★ 改 `electron/main/module/bibliotype-store.ts` 需重启 Electron（红线 2）。
-- ★ 复制后需重跑 `vue-tsc --noEmit` 验证；不要用 `npm run build`（耗时过长，见验证规则）。
+- ★ 复制后先跑 `npm run typecheck:studio` 验证快照类型；不要用 `npm run build`（耗时过长，见验证规则）。
+- ★ 上游改过 `packages/**` 却只跑 `npm run sync:bibliotype`（不加 `--pack`）：宿主会拿到旧 `.d.ts`，
+  轻则构建类型报错（现在会被 `check:bibliotype` 提前拦住），重则运行时报
+  `xxx is not a function`（如 `applyPageBoundaries`）。
+- ★ `vendor/*` 是 gitignore 的：新克隆、清理 vendor 后必须 `npm run sync:bibliotype -- --pack`
+  才能装依赖，否则 `npm install` 直接找不到 `file:` 目标。
 
 ### 实机验证清单（J5）
 

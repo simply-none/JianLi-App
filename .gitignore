@@ -35,5 +35,8 @@ cache-data/*
 # package-lock.json 必须提交，以保证依赖树可复现（本项目使用 npm）
 pnpm-lock.yaml
 yarn.lock
+# bibliotype 融合路由页的同步清单（记录上游 commit，每次 sync 重写，属本机产物）
+src/views/bibliotypeStudio/.sync-manifest.json
+
 # bibliotype 工作台构建产物（npm run copy:demo 从 note_npm 再生，勿入库）
 electron/resources/bibliotype-demo
