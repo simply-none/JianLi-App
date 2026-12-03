@@ -2,7 +2,67 @@
 
 变更日志
 
-## [Latest](https://github.com/simply-none/JianLi-App/compare/v26.8.23-rc.1...HEAD) (2026-09-29)
+## [Latest](https://github.com/simply-none/JianLi-App/compare/v26.9.29-rc.1...HEAD) (2026-12-03)
+
+### ✨ Features | 新功能
+
+* 新增首启引导与使用指南功能地图 ([982b87f](https://github.com/simply-none/JianLi-App/commit/982b87fc7bddec5e2cf0718f213fe2182a1c3110))
+* 新增工资设置并在番茄钟小窗显示今日累积工资 ([4ee7b9c](https://github.com/simply-none/JianLi-App/commit/4ee7b9ce5fb6bff7367bd14b65b8554ad302014d))
+* 数据库改为主库同目录并加 jianli-app- 前缀 ([664ab0e](https://github.com/simply-none/JianLi-App/commit/664ab0e9633c12688035d1fe593426a88e4600f8))
+* 新增 demo 源码同步命令 ([43ba493](https://github.com/simply-none/JianLi-App/commit/43ba493b7308dd504d2b90f0d0ba1bd12f47c5b5))
+* 新增 bibliotype 源码级融合路由页 ([477488d](https://github.com/simply-none/JianLi-App/commit/477488db2beb342c65d438e92206d5d6170ff8d8))
+* 接入书籍排版工作台——独立窗口 + 矢量 PDF 分段导出落盘 ([95079d6](https://github.com/simply-none/JianLi-App/commit/95079d6da296ab48f2290068a1c7faa24e388d68))
+* 简历排版引擎扩展批次——死设置清理/3项缺陷修复/10项新设置/纸张尺寸A4·Letter ([20de129](https://github.com/simply-none/JianLi-App/commit/20de129491be2ffc6f701998ebf618f52b181b0a))
+* 待办事项优化增强批次——回收站/月年重复/番茄钟联动/统计导出 + 12项缺陷与性能修复 ([4998eb7](https://github.com/simply-none/JianLi-App/commit/4998eb7dce24c24634f1d6d3c2ed011f550bbc58))
+* 电子书阅读器优化增强批次——TXT四补/PDF翻页反色/CBZ漫画/阅读统计/书架增强 ([183774d](https://github.com/simply-none/JianLi-App/commit/183774d9246e2a10416fac99d03755cf323c6c66))
+* P5–P14 功能扩展（编辑·大纲·缩略图·新布局·版式）+ 折叠与工具条修复 ([0b73860](https://github.com/simply-none/JianLi-App/commit/0b73860e6961adad49a7d308f3c9f480af8ec7f6))
+* 节点右键菜单 + 节点背景色/文字色 ([ec42739](https://github.com/simply-none/JianLi-App/commit/ec427390992f33fb8c2c48155b012bf01b3795b4))
+* 新增思维导图模块（P0–P3），并修导出提示点击定位失效 ([924fb29](https://github.com/simply-none/JianLi-App/commit/924fb296cfc304a0c64634f6cefae94a77fcc55e))
+* 新增中国天气网 HTTP 接口源，根治爬虫「进错页面」 ([fec26f1](https://github.com/simply-none/JianLi-App/commit/fec26f1f508c1daf2fb524212f0dc5b7a3496a16))
+* 图表配色玻璃底专用化 + 数据可读性提升，并修 el-option 告警 ([5b94e73](https://github.com/simply-none/JianLi-App/commit/5b94e73ba5effc7c63ada0d944eaa76d9c5a2238))
+* 天气页配色跟随主题（背景 + 文字 + 图表三件套） ([3ed038b](https://github.com/simply-none/JianLi-App/commit/3ed038b0832a5c07f68fd61a70c731bc7471f0f9))
+* 天气页配色跟随主题，渐变背景与卡片文字改用设计 token ([891080b](https://github.com/simply-none/JianLi-App/commit/891080b1aeb349964e2a7bcbbdf7d6e6396c6284))
+* 坐标表换为 DataV.GeoAtlas 全国快照，告别手写县级坐标 ([792a95b](https://github.com/simply-none/JianLi-App/commit/792a95be3db2ed2938a253dc5d1961748d64fc2a))
+* 天气改造为多数据源可插拔架构，首批接入和风/Open-Meteo/爬虫兜底 ([28f7442](https://github.com/simply-none/JianLi-App/commit/28f7442c73946ce9ce19c3b3783fd582e9cfe52f))
+
+### 🐛 Bug Fixes | Bug 修复
+
+* 打通依赖包同步闭环并隔离快照类型检查 ([af87145](https://github.com/simply-none/JianLi-App/commit/af87145694b090d0037644c871759c71a47c83be))
+* 小窗口累积工资显示改为 4 位小数 ([ddb3ace](https://github.com/simply-none/JianLi-App/commit/ddb3acee2a39c41301a3de2c1ea6e549dff9f672))
+* 更新 vendor layout 包以补齐打印导出器所需导出 ([ba48824](https://github.com/simply-none/JianLi-App/commit/ba48824543dc4c38f204f8952ea98bc82d0cdcd5))
+* 修复桌面 PDF 导出无文件（contextBridge 去代理 + 落盘复核） ([1ea6ea9](https://github.com/simply-none/JianLi-App/commit/1ea6ea97d187961fc9fcefc1ca5af2d238a70fa5))
+* 修复关联父任务持久化与依赖图画布塌缩 ([adc888a](https://github.com/simply-none/JianLi-App/commit/adc888ad5d8a6f4ea59c732e1f29a12bb1107dd3))
+* 待办点击弹窗显示问题 ([ffd4c5a](https://github.com/simply-none/JianLi-App/commit/ffd4c5acb5c64fbc1cfa4e94c541376e01fc6420))
+* 全项目 IPC 出参统一消毒——preload 单点拦截根治「An object could not be cloned」 ([3dac667](https://github.com/simply-none/JianLi-App/commit/3dac667becd070d01f8f44f1ecb6dbfe525ffef4))
+* 重复系列配置同步 + 批量删除 IPC 克隆报错修复 + radio change 校验警告根治 ([5b490b1](https://github.com/simply-none/JianLi-App/commit/5b490b10ea1186b991b4e4fe1f554ce8dce437f3))
+* 修复 EPUB 部分段落字号与设置不统一——强制样式白名单漏掉 <font> 等废弃标签 ([3f04b68](https://github.com/simply-none/JianLi-App/commit/3f04b681426ad42bcb10acc2454813ade922228e))
+* 修复右键菜单越界翻转「再翻一次」，定位基准改为节点矩形 ([4b1f127](https://github.com/simply-none/JianLi-App/commit/4b1f12728daa8af12c56c0f53f2c846c60ab3cf0))
+* 设备名改为首次生成后永久固定，修复顶部栏因异步 setup 不渲染 ([f654cea](https://github.com/simply-none/JianLi-App/commit/f654cea382c56a9f95073ed53fcffa70a5f3a83c))
+
+### ♻️ Code Refactoring | 代码重构
+
+* 剥离宿主接线，保留源码与脚本 ([e15f79e](https://github.com/simply-none/JianLi-App/commit/e15f79e9d83e1a8f4846a09d5a05e2574788e8f3))
+* 高性能数据库表格组件换成elementplus ([bc0d20c](https://github.com/simply-none/JianLi-App/commit/bc0d20c67cb7137dd12b8efe24146a372efb753a))
+* 三栏主从布局重构，编辑去弹窗改内联 ([516e8de](https://github.com/simply-none/JianLi-App/commit/516e8de2eb5e60e31097e801b397bc652a1cb93b))
+
+### 💄 Styles | 样式更改
+
+* 可归类笔记改版为 Notion 排版风格 ([9bf5d0c](https://github.com/simply-none/JianLi-App/commit/9bf5d0c8a052ad955254c68338c91094bb72ba11))
+
+### 📝 Documentation | 文档更新
+
+* 补充排版工作台 bibliotype 依赖同步用法 ([2b8016d](https://github.com/simply-none/JianLi-App/commit/2b8016d1d5b972d126ee2da98ebdb23d136a8395))
+* 精简 jianli-app 技能文档——去冗、归并重复模块文档并压缩 risks ([a973cb2](https://github.com/simply-none/JianLi-App/commit/a973cb2d03941deb743adb36f46ebf40ab158e20))
+
+### 🔧 Chores | 其他杂项
+
+* 同步排版工作台源码（导出 isDesktop 分流） ([9219aab](https://github.com/simply-none/JianLi-App/commit/9219aabf5e225af8b7d187757a5cc16652145dab))
+
+### 📦 Build System | 构建系统
+
+* 渲染端专用依赖归位 devDependencies，削减打包体积约 101MB ([9e0841b](https://github.com/simply-none/JianLi-App/commit/9e0841bcc8b795606de036f9cfc104e427562838))
+
+## [v26.9.29-rc.1](https://github.com/simply-none/JianLi-App/compare/v26.8.23-rc.1...v26.9.29-rc.1) (2026-09-29)
 
 ### ✨ Features | 新功能
 
