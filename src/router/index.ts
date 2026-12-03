@@ -30,6 +30,7 @@ export const RouteNames = {
   MINDMAP: "mindmap",
   FUNCTION: "function",
   WEATHER: "weather",
+  GUIDE: "guide",
   ABOUT: "about",
   HOME: "home",
   LAYOUT: "layout",
@@ -286,6 +287,14 @@ export const layoutRouters: RouteRecordRaw[] = [
     component: () => import("@/views/browser/index.vue"),
     meta: {
       title: "浏览器",
+    },
+  },
+  {
+    path: "/guide",
+    name: RouteNames.GUIDE,
+    component: () => import("@/views/guide/index.vue"),
+    meta: {
+      title: "使用指南",
     },
   },
   {

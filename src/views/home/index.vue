@@ -2,10 +2,15 @@
   <layout-vue>
     <template #main>
       <component :is="curComponent" />
-      <div class="setting">
+      <!-- 新手引导高亮目标：设置 + 使用指南两个常显入口 -->
+      <div
+        id="guide-home-entry"
+        class="home-quick-entries"
+        :class="{ 'is-locked': currentStateKey === 'lock' }"
+      >
         <el-popover placement="right" :width="100" trigger="contextmenu" :auto-close="3000">
           <template #reference>
-            <LucideIcon class="setting-icon" name="Settings" @click="toSetting" :padding="12" :size="24" />
+            <LucideIcon class="entry-icon" name="Settings" @click="toSetting" :padding="12" :size="24" />
           </template>
           <div class="home-btns">
             <el-button type="primary" v-if="currentStateKey !== 'lock'" @click="startLockedFn">
@@ -17,6 +22,20 @@
             <el-button @click="closeHomeBtnsFn">隐藏操作按钮</el-button>
           </div>
         </el-popover>
+        <LucideIcon
+          class="entry-icon"
+          name="CircleHelp"
+          title="使用指南"
+          @click="toGuide"
+          :padding="12"
+          :size="24"
+        />
+      </div>
+      <!-- 首启提示：未看过引导时提示命令面板与使用指南，跳过/完成后消失 -->
+      <div v-if="showGuideTip" class="guide-tip">
+        <kbd>Ctrl</kbd>+<kbd>Space</kbd> 打开命令面板
+        <span class="tip-divider">·</span>
+        <span class="tip-link" @click="toGuide">看使用指南</span>
       </div>
     </template>
   </layout-vue>
@@ -45,6 +64,7 @@ import LayoutVue from '@/components/layout.vue';
 import useGlobalSetting from '@/store/useGlobalSetting';
 import useTipsRuntime from '@/store/useTipsRuntime';
 import useSafetyProtection from '@/store/useSafetyProtection';
+import useOnboarding from '@/store/useOnboarding';
 import { useTipsActions } from '@/store/useTipsActions';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
@@ -54,6 +74,15 @@ const { homeModeC, isIdleNow } = storeToRefs(useGlobalSetting());
 const { currentStateKey } = storeToRefs(useTipsRuntime());
 const { startScreenSaverFn, closeScreenSaverFn, injectState, endInjectedState } = useTipsActions();
 const { verifyPassword } = useSafetyProtection();
+const onboarding = useOnboarding();
+
+/**
+ * 首启提示条：只在「从没看过引导」且不在向导/演示中时出现；
+ * 锁屏态不打扰（此时本来就是强制休息画面）。
+ */
+const showGuideTip = computed(
+  () => onboarding.phase === 'idle' && onboarding.shouldShow && currentStateKey.value !== 'lock'
+);
 const curComponent = shallowRef(custom)
 
 // 性能注意（见 2026-09-28 修复）：
@@ -193,6 +222,11 @@ function closeLockedFn() {
 function toSetting() {
   router.push('/setting');
 }
+
+// 使用指南 / 功能地图页
+function toGuide() {
+  router.push('/guide');
+}
 </script>
 
 <style lang="scss" scoped>
@@ -204,32 +238,75 @@ function toSetting() {
   }
 }
 
-.setting {
+// 右上角入口（设置 + 使用指南）：常显但低透明度，hover 恢复；锁屏态完全隐藏，
+// 避免强制休息时可随手进设置绕过（原实现是 visibility: hidden + 仅 hover 显示，
+// 新用户根本发现不了，故改为常显低透明度）。
+.home-quick-entries {
   z-index: 9999;
   position: fixed;
-  width: 24px;
-  height: 24px;
-  padding: 12px;
   top: 0;
   right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 4px;
 
-  .setting-icon {
-    position: fixed;
-    width: 24px;
-    height: 24px;
-    padding: 12px;
-    top: 0;
-    right: 0;
+  .entry-icon {
     cursor: pointer;
-    visibility: hidden;
+    border-radius: 50%;
+    opacity: 0.35;
+    transition: opacity 0.18s, box-shadow 0.18s;
+
+    &:hover {
+      opacity: 1;
+      box-shadow: 0px 0px 15px #818181;
+    }
   }
 
-  &:hover {
-    box-shadow: 0px 0px 15px #818181;
-    border-radius: 50%;
+  &.is-locked .entry-icon {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 
-    .setting-icon {
-      visibility: visible;
+// 首启提示条：右下角一行小字，不拦截鼠标事件
+.guide-tip {
+  z-index: 9998;
+  position: fixed;
+  right: 12px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted, #909399);
+  opacity: 0.75;
+  user-select: none;
+
+  kbd {
+    display: inline-block;
+    padding: 0 4px;
+    border: 1px solid var(--el-border-color, #dcdfe6);
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    background: var(--bg-active-btn, #f5f7fa);
+    font-size: 11px;
+    font-family: inherit;
+    color: var(--text-secondary, #606266);
+  }
+
+  .tip-divider {
+    margin: 0 2px;
+  }
+
+  .tip-link {
+    color: var(--color-primary, #409eff);
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
     }
   }
 }

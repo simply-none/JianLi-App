@@ -270,6 +270,11 @@
               <el-button type="danger" @click="quitApp" class="action-button">退出</el-button>
             </div>
           </div>
+
+          <div class="toggle-card">
+            <span class="toggle-label">新手引导（功能地图、设置入口、快捷键）</span>
+            <el-button size="small" @click="replayGuide">重新播放新手引导</el-button>
+          </div>
         </div>
       </div>
     </template>
@@ -293,6 +298,8 @@ import confirmDialog from '@/utils/confirmDialog';
 import CacheSet from '@/views/setting/cacheSet.vue';
 import AppLockSetting from '@/views/setting/components/AppLockSetting.vue';
 import SalarySetting from '@/views/setting/components/SalarySetting.vue';
+import { ElMessage } from 'element-plus';
+import { ONBOARDING_RESTART_EVENT } from '@/store/useOnboarding';
 
 const { clearStore } = useClearStore();
 const { forceWorkWithTimes, forceToState } = useTipsActions();
@@ -455,6 +462,15 @@ function quitApp() {
 
 function changeForceWorkTimes(value: number) {
   setForceWorkTimes(Number(value));
+}
+
+/**
+ * 重播新手引导：由常驻在 App.vue 的 OnboardingHost 监听（它会先把你带回首页），
+ * 这里只负责发个事件，不直接操纵引导内部状态。
+ */
+function replayGuide() {
+  window.dispatchEvent(new Event(ONBOARDING_RESTART_EVENT));
+  ElMessage.success('已重新开始新手引导');
 }
 
 function changeIsStartup(value: boolean) {

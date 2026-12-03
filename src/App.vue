@@ -18,6 +18,7 @@ import { usePdfTools } from '@/views/pdfTools/store/usePdfTools';
 import { useFileRela } from '@/views/fileRela/store/useFileRela';
 import type { PdfToolKey } from '@/views/pdfTools/types';
 import FileVaultCliHandler from '@/views/fileVault/components/FileVaultCliHandler.vue';
+import OnboardingHost from '@/components/onboarding/OnboardingHost.vue';
 
 const router = useRouter()
 const route = useRoute()
@@ -202,6 +203,8 @@ window.ipcRenderer.on('confirm-hide-app', (event, confirm) => {
       <transition :name="transitionName" mode="out-in">
         <component :is="Component" />
       </transition>
+      <!-- 新手引导（弹窗向导 + 高亮演示）：仅主窗口挂载，小窗一律不弹 -->
+      <OnboardingHost v-if="!isSecondWindow" />
     </el-config-provider>
   </router-view>
 

@@ -151,6 +151,7 @@ export const iconMap: Record<string, string> = {
   mindmap: 'Network',
   function: 'Wrench',
   weather: 'CloudSun',
+  guide: 'CircleHelp',
   about: 'Info',
   browser: 'Globe',
   todoList: 'CircleCheckBig',
@@ -174,6 +175,9 @@ export const iconMap: Record<string, string> = {
   fileTransfer: 'ArrowLeftRight',
   ferry: 'ScanQrCode',
   noteSlip: 'StickyNotePlus',
+  earning: 'TrendingUp',
+  passwordVault: 'KeyRound',
+  fileVault: 'LockKeyhole',
 };
 
 export { getLightColor, getDarkColor } from './color';

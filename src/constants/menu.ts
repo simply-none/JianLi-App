@@ -79,7 +79,7 @@ export const menuGroupDefs: MenuGroupDef[] = [
   },
   {
     label: '关于',
-    names: ['about'],
+    names: ['guide', 'about'],
   },
 ];
 
