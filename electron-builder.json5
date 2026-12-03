@@ -32,11 +32,6 @@
     {
       "from": "electron/resources/qyferry",
       "to": "qyferry"
-    },
-    {
-      // 书籍排版工作台（bibliotype demo 构建产物，scripts/copy-bibliotype-demo.cjs 拷入）
-      "from": "electron/resources/bibliotype-demo",
-      "to": "bibliotype-demo"
     }
   ],
   "afterPack": "build/afterPack.cjs",

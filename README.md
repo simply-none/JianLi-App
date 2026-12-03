@@ -19,6 +19,10 @@ npm install
 
 > ⚠️ 首次 clone 后，`npm install` 之前还需先备好 bibliotype 依赖包（`vendor/` 不入库，
 > 缺了会报找不到 `file:` 目标），见下文「排版工作台（bibliotype）依赖同步」。
+>
+> ℹ️ 排版工作台（bibliotype）已从宿主**剥离**：`@bibliotype/*` 依赖、路由、菜单、
+> 主进程模块与打包产物配置均已移除，`npm install` / `npm run build` 不再需要 `vendor/`。
+> 相关源码与脚本仍保留在仓库内（见下文同名章节），需要时按该章节恢复接线即可。
 
 ### 安装失败排查（国内网络）
 
@@ -170,6 +174,17 @@ npm run build
 ```
 
 ## 排版工作台（bibliotype）依赖同步
+
+> **当前状态：已剥离（未接入宿主）。** 下列接线已移除：
+> `package.json` 的 17 个 `@bibliotype/*` 依赖与相关 npm script、`src/router` 的
+> `/bibliotype`、`/bibliotypeStudio` 路由与 `RouteNames`、侧边栏菜单项、
+> `electron/main/index.ts` 的 `initBibliotype` / `initBibliotypeStore`、
+> `vite.config.ts` 的 `bibliotype-printer` 别名、`electron-builder.json5` 的
+> `bibliotype-demo` extraResources。
+> 页面源码（`src/views/bibliotype*`）、主进程模块（`electron/main/module/bibliotype*.ts`）、
+> 同步脚本（`scripts/*bibliotype*.cjs`）与 `vendor/` 仍原样保留。
+> 恢复顺序：重新加入 `@bibliotype/*` 依赖 → 恢复 npm script 与 `BIBLIOTYPE_*` 别名 →
+> 恢复路由 / 菜单 / 主进程注册 → 恢复 extraResources。
 
 「排版工作台」路由页（`/bibliotypeStudio`）是 bibliotype 仓库（默认 `..\..\note_npm`）demo 源码的
 **源码快照**，它依赖的 `@bibliotype/*` 包以本地 tarball 形式安装在 `vendor/bibliotype/`
